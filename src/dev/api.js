@@ -2,6 +2,7 @@ import { game } from '../core/game.js';
 import { abs, hypot, max } from '../core/util.js';
 import { CARS } from '../config/data.js';
 import { track } from '../config/tracks.js';
+import { shadowNow } from '../fx/landing.js';
 import { cam, gl, scene } from '../render/renderer.js';
 import { size } from '../render/post.js';
 import { STEP, cornerSpeed, curvature, deltaS, trackAt, trackLength } from '../world/track.js';
@@ -96,6 +97,9 @@ window.SALITRE = {
   mudPools,
   cutFloor,
   kickers,
+  get shadow() {
+    return shadowNow();
+  },
   get shake() {
     return game.shake;
   },

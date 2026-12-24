@@ -971,3 +971,44 @@ test('el carro no se hunde en las paredes ni en las rampas del canal', async ({ 
   });
   expect(worst).toBeLessThan(0.08);
 });
+
+test('en el salto la sombra va debajo del carro: arriba no se ve y al bajar aparece', async ({ page }) => {
+  await openTrack(page, 'la');
+  const seen = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P,
+      K = S.kickers[1],
+      r = { off: 0, high: 0, top: 9, last: 0, drop: 0, n: 0, gap: 9 };
+    window.begin({ mode: 'time' });
+    S.agents.length = 0;
+    S.props.length = 0;
+    S.putInCut(K.s - 30, K.d);
+    Object.assign(P, { vx: Math.sin(P.h) * 60, vz: Math.cos(P.h) * 60, vf: 60 });
+    for (let i = 0; i < 80 * 6; i++) {
+      S.step(0.0125);
+      S.visuals(0.0125);
+      const l = P.leap;
+      if (!l) {
+        if (r.n) break;
+        continue;
+      }
+      const w = S.shadow;
+      if (w.dark) r.off = Math.max(r.off, Math.hypot(w.x - P.x, w.z - P.z));
+      if (P.hy > r.high) Object.assign(r, { high: P.hy, top: w.dark });
+      if (l.t > l.up) {
+        r.drop = Math.max(r.drop, r.last - w.dark);
+        r.last = w.dark;
+        r.gap = P.y - w.y;
+      }
+      r.n++;
+    }
+    return r;
+  });
+  expect(seen.n).toBeGreaterThan(100);
+  expect(seen.off).toBeLessThan(0.01);
+  expect(seen.high).toBeGreaterThan(6);
+  expect(seen.top).toBeLessThan(0.1);
+  expect(seen.drop).toBeLessThan(0.02);
+  expect(seen.last).toBeGreaterThan(0.8);
+  expect(seen.gap).toBeLessThan(0.6);
+});

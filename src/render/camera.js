@@ -83,7 +83,7 @@ export function camera(dt) {
       if (g < -2.5 && g > -12 && abs(a.d - player.d) < 2.8 && sameRoad(a, player)) near = 1;
     }
     cameraLift += (near - cameraLift) * (1 - exp(-4 * dt));
-    /* en pleno vuelo sube, para ver la marca de caída por encima del carro */
+    /* en pleno vuelo sube y mira más abajo, para que la sombra quepa en el cuadro al ir llegando */
     leapLift += ((player.leap ? 1 : 0) - leapLift) * (1 - exp(-(player.leap ? 5 : 9) * dt));
     const D = (game.cameraMode ? 7.6 : 5.7) + sp * 0.012 + cameraLift * 0.5 + leapLift * 1.6,
       h = (game.cameraMode ? 2.9 : 2.05) + cameraLift * 1.25 + leapLift * 1.9 + sp * 0.006,
@@ -91,7 +91,11 @@ export function camera(dt) {
     camPos.set(player.x - fx * D, player.y + h - player.sl * D * 0.8, player.z - fz * D);
     camLook.set(
       player.x + fx * la,
-      player.y + 1.05 - cameraLift * 0.25 + player.sl * la * 0.9,
+      player.y +
+        1.05 -
+        cameraLift * 0.25 -
+        leapLift * min(max(player.hy, 0), 7) * 0.42 +
+        player.sl * la * 0.9,
       player.z + fz * la,
     );
   }
