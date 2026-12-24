@@ -113,7 +113,7 @@ function dust(x, y, z, n, c, v) {
     );
 }
 /* tumba un poste en la dirección del golpe */
-function topple(o, nx, nz, v) {
+export function topple(o, nx, nz, v) {
   const e = o.e;
   if (!e || !e.ref || o.off) return;
   o.off = true;
@@ -414,7 +414,12 @@ function hitSolid(a, w, o, pen) {
   if (vn <= 0) return;
   const I = 1.9,
     rn = tmpAxis.crossVectors(hitC, hitN).lengthSq(),
-    soft = o.k == 'farol' || o.k == 'senal' || o.k == 'mueble' ? 0.22 : o.k == 'carro' ? 0.55 : 1,
+    soft =
+      o.k == 'farol' || o.k == 'senal' || o.k == 'letrero' || o.k == 'mueble'
+        ? 0.22
+        : o.k == 'carro'
+          ? 0.55
+          : 1,
     e = vn > 3 ? 0.24 : 0,
     jn = (((1 + e) * vn) / (1 + rn / I)) * soft;
   tmpV.addScaledVector(hitN, -vn);
@@ -506,8 +511,16 @@ export function stepProps(dt) {
       y = b ? b.p.y - p.y : 0;
     if (y > 1.5) continue;
     const hit = (o, A) => {
-      const dx = x - A.x,
+      let dx = x - A.x,
         dz = z - A.z;
+      if (p.len && !b) {
+        /* objeto largo y acostado: cuenta el punto del tronco más cercano al carro */
+        const ax = cos(p.a),
+          az = -sin(p.a),
+          t = clamp(-(dx * ax + dz * az), -p.len, p.len);
+        dx += ax * t;
+        dz += az * t;
+      }
       if (dx * dx + dz * dz > 9 || A.y0 > y + p.h2 || A.y1 < y) return;
       const q = shapeOf(o.car),
         lz = dx * A.fx + dz * A.fz,

@@ -7,6 +7,7 @@ import { CUT_HALF, CUT_STEP, cutAt, cutGates, cutPath, mudPools, noses, shortcut
 import { canvasTexture, photoMaterial, photos } from './textures.js';
 import { box, cyl, matrix4, merge, vertexColorMat } from './geometry.js';
 import { solidPost } from './solids.js';
+
 import { instancedChunks } from './instances.js';
 import { props } from './ramps.js';
 
@@ -260,9 +261,31 @@ for (const s of [-1, 1]) {
     },
   ).castShadow = true;
 }
+/** Objeto suelto: choca, frena según `slow` y sale volando según `up`. `len` es medio largo si está acostado. */
+function addProp(k, list, o, d, s, q) {
+  const a = o.h + q.turn,
+    e = { m: q.m || matrix4(o.x, o.y + 0.01, o.z, 0, a), h: q.h, onCut: true },
+    p = { k, e, s, d, a, x: o.x, y: o.y, z: o.z, r: q.r, len: q.len, h2: q.h2, m: q.slow, up: q.up, b: null };
+  e.prop = p;
+  list.push(e);
+  props.push(p);
+}
 /* piedras sueltas al pie de los taludes */
 {
-  const list = [];
+  const list = [],
+    loose = [];
+  const looseStone = (at, d, q) => {
+    const o = cutAt(at, d, {});
+    addProp('piedra', loose, { x: o.x, y: o.y, z: o.z, h: 0 }, d, at, {
+      m: matrix4(o.x, o.y + q * 0.45, o.z, rand(0, 3), rand(0, 6), rand(0, 3), q, q * rand(0.7, 0.95), q),
+      turn: 0,
+      h: q * 0.5,
+      r: q,
+      h2: q * 1.4,
+      slow: 0.05 + 0.16 * q,
+      up: 0.07,
+    });
+  };
   for (let i = 0; i < 210; i++) {
     const k = floor(rand(20, P.n - 18)),
       s = rand() < 0.5 ? -1 : 1,
@@ -272,11 +295,37 @@ for (const s of [-1, 1]) {
       q = rand() ** 2.2 * 1.25 + 0.22;
     if (fromRoad(x, z) < ROAD_HALF + 3) continue;
     const up = smooth(CUT_HALF, CUT_HALF + 3.4, abs(d)) * 2.6;
-    list.push({
-      m: matrix4(x, P.y[k] + up + q * 0.2, z, rand(0, 3), rand(0, 6), rand(0, 3), q, q * rand(0.6, 0.9), q),
-      onCut: true,
-    });
+    const m = matrix4(
+      x,
+      P.y[k] + up + q * 0.2,
+      z,
+      rand(0, 3),
+      rand(0, 6),
+      rand(0, 3),
+      q,
+      q * rand(0.6, 0.9),
+      q,
+    );
+    /* la que asoma al camino tiene cuerpo: la chica sale rodando, la grande es una pared */
+    if (abs(d) - q * 1.14 > CUT_HALF) list.push({ m, onCut: true });
+    else if (q < 0.62) looseStone(P.s[k], s * rand(3.5, 4.2), q);
+    else {
+      const e = { m, onCut: true };
+      e.col = solidPost('roca', x, z, q * 0.98, P.y[k] - 1, P.y[k] + up + q);
+      list.push(e);
+    }
   }
+  /* y otras regadas por la orilla: del mismo lado que los charcos, para que siempre haya salida limpia */
+  for (const [at, d] of [
+    [1628, -3.7],
+    [1664, -3.9],
+    [1731, 3.8],
+    [1758, 3.5],
+    [1829, -3.7],
+    [1921, 3.8],
+    [1953, -3.5],
+  ])
+    looseStone(at, d, rand(0.26, 0.48));
   const g = new THREE.IcosahedronGeometry(1, 1),
     a = g.attributes.position,
     seen = new Map();
@@ -288,6 +337,7 @@ for (const s of [-1, 1]) {
   }
   g.computeVertexNormals();
   instancedChunks([[g, bankMat]], list, 260, true);
+  instancedChunks([[g, bankMat]], loose, 260, true);
 }
 
 /* ---------- Obstáculos: obligan a buscar la línea ---------- */
@@ -306,25 +356,21 @@ for (const s of [-1, 1]) {
     ]),
     logs = [],
     drums = [];
-  const add = (k, list, o, d, s, size) => {
-    const e = { m: matrix4(o.x, o.y + 0.01, o.z, 0, o.h + size.turn), h: size.h, onCut: true },
-      p = { k, e, s, d, x: o.x, y: o.y, z: o.z, r: size.r, h2: size.h2, m: size.m, up: size.up, b: null };
-    e.prop = p;
-    list.push(e);
-    props.push(p);
-  };
   for (const g of cutGates) {
     const side = -Math.sign(g.lane);
-    /* el tronco tapa la mitad contraria; dos cuerpos por tronco para que el borde también cuente */
-    add('tronco', logs, cutAt(g.s, side * 2.55, {}), side * 2.55, g.s, {
+    /* el tronco tapa la mitad contraria */
+    addProp('tronco', logs, cutAt(g.s, side * 2.55, {}), side * 2.55, g.s, {
       turn: rand(-0.12, 0.12),
       h: 0.38,
-      r: 1.45,
+      r: 0.4,
+      len: 1.7,
       h2: 0.8,
-      m: 0.3,
+      slow: 0.3,
       up: 0.05,
     });
   }
+  /* la punta entre los dos caminos es un poste gordo: contra eso se choca de frente */
+  for (const n of noses) solidPost('punta', n.x, n.z, n.r, n.y - 1, n.y + 3);
   /* tanques que amortiguan la punta donde se separan los caminos */
   for (const [n, [q, dir]] of noses.map((n, i) => [n, [n.i * STEP, i ? 1 : -1]]))
     for (const [a, d] of [
@@ -333,12 +379,12 @@ for (const s of [-1, 1]) {
       [2.5, -ROAD_HALF - 0.5],
     ]) {
       const s = q + dir * a;
-      add('tanque', drums, trackAt(s, d, {}), d, s, {
+      addProp('tanque', drums, trackAt(s, d, {}), d, s, {
         turn: n.r,
         h: 0.5,
         r: 0.32,
         h2: 1.05,
-        m: 0.022,
+        slow: 0.022,
         up: 0.09,
       });
     }
@@ -412,14 +458,33 @@ for (const s of [-1, 1]) {
     g.rotation.y = o.h + PI + turn;
     g.traverse((m) => (m.castShadow = true));
     scene.add(g);
+    g.updateMatrix();
+    /* los dos postes son un solo letrero: si le das a uno, se cae completo */
+    const e = {
+      m: g.matrix.clone(),
+      ref: [
+        {
+          i: 0,
+          o: {
+            setMatrixAt: (_, m) => {
+              g.matrixAutoUpdate = false;
+              g.matrix.copy(m);
+              g.matrixWorldNeedsUpdate = true;
+            },
+            instanceMatrix: {},
+          },
+        },
+      ],
+    };
     for (const x of [-q, q])
-      solidPost(
-        'pilar',
+      e.col = solidPost(
+        'letrero',
         o.x + cos(g.rotation.y) * x,
         o.z - sin(g.rotation.y) * x,
         0.18,
         o.y - 1,
         o.y + y + h / 2,
+        e,
       );
   };
   /* aviso con tiempo de decidir, y el nombre en la misma punta */
@@ -433,7 +498,7 @@ for (const s of [-1, 1]) {
     g.fillText('a la izquierda', 218, 264, 396);
     arrow(g, 28, 80, 1.02);
   });
-  sign(noses[0].i * STEP + 6, -ROAD_HALF - 4.4, 7.4, 3.1, 4, 0.1, [768, 320], (g) => {
+  sign(noses[0].i * STEP + 21, -ROAD_HALF - 3.7, 6.2, 3.1, 4, 0.1, [768, 320], (g) => {
     g.textAlign = 'left';
     g.fillStyle = '#fff3dc';
     g.font = 'italic 900 150px "Barlow Condensed",Arial Narrow,sans-serif';

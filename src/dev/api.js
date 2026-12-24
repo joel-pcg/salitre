@@ -1,10 +1,19 @@
 import { game } from '../core/game.js';
-import { abs, max } from '../core/util.js';
+import { abs, hypot, max } from '../core/util.js';
 import { CARS } from '../config/data.js';
 import { cam, gl, scene } from '../render/renderer.js';
 import { size } from '../render/post.js';
 import { STEP, cornerSpeed, curvature, deltaS, trackAt, trackLength } from '../world/track.js';
-import { mudPools, roadAt, roadFrame, shortcut } from '../world/shortcut.js';
+import {
+  CUT_HALF,
+  cutDistance,
+  cutPath,
+  mudPools,
+  projectCut,
+  roadAt,
+  roadFrame,
+  shortcut,
+} from '../world/shortcut.js';
 import { photos } from '../world/textures.js';
 import { solidBox, solidGrid } from '../world/solids.js';
 import { chunks } from '../world/instances.js';
@@ -29,7 +38,7 @@ import {
   findContact,
   playerBody,
 } from '../physics/collisions.js';
-import { floorAt, movedProps } from '../physics/world.js';
+import { floorAt, movedProps, topple } from '../physics/world.js';
 import { addDent, cleanPaint } from '../physics/player.js';
 import { currentRank } from '../game/rules.js';
 import { CHAPTERS, chapter, nextLine, playCutscene, skipCutscene, storyMenu } from '../story/story.js';
@@ -83,6 +92,28 @@ window.SALITRE = {
   at: trackAt,
   cut: shortcut,
   mudPools,
+  nearCut: (x, z) => projectCut(x, z, 0, {}, cutPath.n),
+  hitSolids: (o, v) => topple(o, 1, 0, v),
+  /** Piedras y postes que asoman en el atajo y no tienen cómo chocarse. Debe estar vacío. */
+  ghosts() {
+    const solid = new Set([...solidGrid.values()].flat()),
+      out = [],
+      touches = (x, z, r) => {
+        for (const o of solid) if (hypot(o.x - x, o.z - z) < 0.2 && (o.r ?? o.hw) > r * 0.7) return true;
+        return props.some((p) => hypot(p.x - x, p.z - z) < 0.2);
+      };
+    for (const { o } of chunks) {
+      if (o.geometry.type != 'IcosahedronGeometry') continue;
+      const a = o.instanceMatrix.array;
+      for (let i = 0; i < o.count; i++) {
+        const x = a[i * 16 + 12],
+          z = a[i * 16 + 14],
+          r = hypot(a[i * 16], a[i * 16 + 1], a[i * 16 + 2]);
+        if (cutDistance(x, z) - r < CUT_HALF && !touches(x, z, r)) out.push([x | 0, z | 0, r]);
+      }
+    }
+    return out;
+  },
   bot,
   placeOf: (a) => roadAt(a.cut, a.s, a.d, {}),
   putInCut: (s, d = 0) => placeCar(player, s, d, true),

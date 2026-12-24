@@ -52,6 +52,15 @@ La Cañada es un segundo camino, definido en `world/shortcut.js`: puntos, bocas 
 
 Con lluvia (`isWet()`), la tierra es lodo: menos agarre, menos freno y un tirón lateral que depende del lugar, no del azar. Los charcos están en `mudPools`, y la física y el shader leen los mismos números.
 
+### Objetos del atajo
+
+Todo lo que el carro puede tocar en un atajo choca. Hay dos familias:
+
+- **Fijos:** `solidPost` o `solidBox`. Rocas, pilares y puntas detienen el carro; los de `SOFT`, como los letreros, ceden y se caen.
+- **Sueltos:** `addProp`. Troncos, piedras y tanques frenan según `slow` y salen volando según `up`.
+
+`SALITRE.ghosts()` lista las piedras que asoman sin cuerpo, y una prueba exige que esté vacía.
+
 ## Estado compartido
 
 Un módulo ES no puede modificar una variable que importa de otro. Lo que más de un módulo necesita cambiar vive en el objeto `game`, en `core/game.js`. Lo que solo cambia su propio módulo se queda en él y se exporta.

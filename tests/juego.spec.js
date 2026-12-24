@@ -366,6 +366,7 @@ test('un charco de lodo frena y hace patinar más que el resto del camino', asyn
   const r = await page.evaluate(() => {
     const S = window.SALITRE,
       P = S.P;
+    S.props.length = 0; // aquí se mide el lodo; las piedras tienen su prueba
     const cross = (amb, d) => {
       S.sel.amb = amb;
       window.begin({ mode: 'time' });
@@ -392,4 +393,77 @@ test('con lodo el atajo se puede cruzar, pero ya no regala tiempo', async ({ pag
   expect(mud.t).toBeGreaterThan(dry.t + 0.4);
   // sigue siendo una apuesta: cerca de la vía, ni regalo ni castigo
   expect(Math.abs(mud.t - road.t)).toBeLessThan(1.2);
+});
+
+// ---------- Objetos del atajo: todo lo que se puede tocar, choca ----------
+
+/** Lanza el carro contra un punto del atajo y cuenta qué pasó. */
+const ram = (page, pick, speed) =>
+  page.evaluate(
+    ([pick, speed]) => {
+      const S = window.SALITRE,
+        P = S.P;
+      S.sel.amb = 'tarde';
+      window.begin({ mode: 'time' });
+      S.agents.length = 0;
+      const all = [...new Set([...S.CG.values()].flat())],
+        target =
+          pick === 'tronco'
+            ? S.props.find((p) => p.k === 'tronco')
+            : pick === 'piedra'
+              ? S.props.find((p) => p.k === 'piedra')
+              : all.find((o) => o.k === pick);
+      if (!target) return null;
+      let { x, z } = target;
+      if (pick === 'tronco') {
+        // la punta del tronco, no el medio
+        x += Math.cos(target.a) * 1.8;
+        z -= Math.sin(target.a) * 1.8;
+      }
+      const c = S.nearCut(x, z),
+        d = pick === 'tronco' ? c.d : Math.sign(c.d) * Math.min(3.4, Math.abs(c.d)),
+        from = S.placeOf({ cut: true, s: c.s - 11, d });
+      S.putInCut(c.s - 11, d);
+      P.h = Math.atan2(x - from.x, z - from.z);
+      Object.assign(P, { vx: Math.sin(P.h) * speed, vz: Math.cos(P.h) * speed, vf: speed });
+      let closest = 99,
+        slowest = 99;
+      for (let i = 0; i < 80; i++) {
+        S.step(0.0125);
+        closest = Math.min(closest, Math.hypot(P.x - x, P.z - z));
+        slowest = Math.min(slowest, Math.hypot(P.vx, P.vz));
+      }
+      return { closest, slowest, off: !!target.off, moved: !!target.b };
+    },
+    [pick, speed],
+  );
+
+test('las piedras grandes del atajo frenan el carro y no se atraviesan', async ({ page }) => {
+  const r = await ram(page, 'roca', 25);
+  expect(r).not.toBeNull();
+  expect(r.slowest).toBeLessThan(18);
+  expect(r.closest).toBeGreaterThan(1.2);
+});
+
+test('piedras sueltas, troncos por la punta y letreros salen volando o se caen', async ({ page }) => {
+  expect((await ram(page, 'piedra', 25)).moved).toBe(true);
+  expect((await ram(page, 'tronco', 25)).moved).toBe(true);
+  const board = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P;
+    window.begin({ mode: 'time' });
+    S.agents.length = 0;
+    const o = [...new Set([...S.CG.values()].flat())].find((q) => q.k === 'letrero');
+    if (!o) return null;
+    S.hitSolids(o, 30);
+    for (let i = 0; i < 160; i++) S.step(0.0125);
+    return { off: o.off, angle: o.e.b.ang };
+  });
+  expect(board.off).toBe(true);
+  expect(board.angle).toBeGreaterThan(1.4);
+});
+
+test('nada sólido asoma en el camino del atajo sin poder chocarse', async ({ page }) => {
+  const ghosts = await page.evaluate(() => window.SALITRE.ghosts());
+  expect(ghosts).toEqual([]);
 });

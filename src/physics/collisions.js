@@ -2,21 +2,14 @@ import { game } from '../core/game.js';
 import { abs, clamp, cos, hypot, lerp, max, min, randRange, rnd, sign, sin, vec3 } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
 import { deltaS, tanX, tanZ, trackAt, trackPoints, wrapS } from '../world/track.js';
-import {
-  CUT_HALF,
-  inMouth,
-  noses,
-  projectCut,
-  roadAt,
-  roadFrame,
-  sameRoad,
-  shortcut,
-} from '../world/shortcut.js';
+import { CUT_HALF, inMouth, projectCut, roadAt, roadFrame, sameRoad, shortcut } from '../world/shortcut.js';
 import { monotoneCurve } from '../cars/model.js';
 import { puff } from '../fx/particles.js';
 import { thump } from '../audio/audio.js';
+import { cellKey, solidGrid } from '../world/solids.js';
 import { RAMP_HEIGHT, RAMP_LEN, ramps } from '../world/ramps.js';
 import { smash, tmpR, wreck } from './wrecks.js';
+import { topple } from './world.js';
 import { player } from '../game/state.js';
 import { popup } from '../game/session.js';
 import { chargeNitro, gotSlammed } from '../ai/rivals.js';
@@ -682,29 +675,81 @@ export function mouthWalls() {
     A.tz = tz;
     bounce(A, -tz, tx, side, worst);
   }
-  hitNose(A);
+  playerSolids(playerBody(bodyTmpA));
 }
-/* la punta entre los dos caminos es un poste gordo: contra eso sí se choca de frente */
-function hitNose(A) {
-  const q = shapeOf(player.car);
-  for (const n of noses) {
-    const dx = n.x - player.x,
-      dz = n.z - player.z;
-    if (dx * dx + dz * dz > 25) continue;
-    const lz = dx * A.fx + dz * A.fz,
-      lx = dz * A.fx - dx * A.fz,
-      px = q.W + n.r - abs(lx),
-      pz = lz > 0 ? q.f + n.r - lz : lz - q.r + n.r;
-    if (px <= 0 || pz <= 0) continue;
-    const front = pz < px,
-      k = front ? sign(lz) : sign(lx),
-      nx = front ? A.fx : -A.fz,
-      nz = front ? A.fz : A.fx;
-    contact.x = n.x - nx * k * n.r;
-    contact.z = n.z - nz * k * n.r;
-    A.tx = -nz;
-    A.tz = nx;
-    bounce(A, nx, nz, k, min(px, pz, 0.6));
+/* ---------- Objetos fijos de los atajos ---------- */
+/* todo lo que está en la cuadrícula del mundo y al alcance del carro choca por su contorno: redondo para
+   postes y piedras, rectangular para pilares. Los letreros ceden: se caen y te frenan */
+const SOFT = { letrero: 5 };
+function solidOutline(o) {
+  if (o.body) return o.body;
+  const b = (o.body = makeBody());
+  b.x = o.x;
+  b.z = o.z;
+  b.im = b.iw = 0;
+  if (o.r != null) {
+    b.n = 8;
+    for (let i = 0; i < 8; i++) {
+      const t = (i / 8) * 2 * Math.PI;
+      b.X[i] = o.x + cos(t) * o.r;
+      b.Z[i] = o.z + sin(t) * o.r;
+    }
+  } else {
+    b.n = 4;
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].forEach(([i, j], k) => {
+      b.X[k] = o.x + i * o.hw * o.c + j * o.hd * o.s;
+      b.Z[k] = o.z - i * o.hw * o.s + j * o.hd * o.c;
+    });
+  }
+  return b;
+}
+const solidsNear = (x, z) => solidGrid.get(cellKey(x, z)) || [];
+function playerSolids(A) {
+  for (const o of solidsNear(player.x, player.z)) {
+    if (o.off || o.y1 < player.y || o.y0 > player.y + 1.6) continue;
+    const B = solidOutline(o);
+    B.y0 = -1;
+    B.y1 = 9;
+    if (!findContact(A, B)) continue;
+    const v = max(0, player.vx * contact.nx + player.vz * contact.nz);
+    if (SOFT[o.k] && v > SOFT[o.k]) {
+      topple(o, contact.nx, contact.nz, v);
+      player.vx *= 0.82;
+      player.vz *= 0.82;
+      player.cutHit = true;
+      damagePlayer(v * 0.004);
+      continue;
+    }
+    A.tx = -contact.nz;
+    A.tz = contact.nx;
+    bounce(A, contact.nx, contact.nz, 1, min(contact.dp, 0.6));
+  }
+}
+/* los rivales tampoco atraviesan nada: se abren y pierden velocidad */
+export function agentSolids(a) {
+  if (!a.cut) return;
+  const A = agentBody(bodyTmpB, a);
+  for (const o of solidsNear(A.x, A.z)) {
+    if (o.off) continue;
+    const B = solidOutline(o);
+    B.y0 = -1;
+    B.y1 = 9;
+    if (!findContact(A, B)) continue;
+    const v = max(0, A.vx * contact.nx + A.vz * contact.nz);
+    if (SOFT[o.k] && v > SOFT[o.k]) {
+      topple(o, contact.nx, contact.nz, v);
+      a.v *= 0.85;
+      continue;
+    }
+    const side = contact.nx * -A.tz + contact.nz * A.tx,
+      push = min(contact.dp, 0.4);
+    a.d -= (sign(side) || 1) * push;
+    a.v = max(0, a.v - v * 0.5);
   }
 }
 export function agentWalls(a) {

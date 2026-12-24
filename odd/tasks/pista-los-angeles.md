@@ -1,0 +1,23 @@
+# Pista de Los Ángeles
+Objetivo: segunda pista jugable, inspirada en Los Ángeles, con su propio atajo. Rama `feat/pista-los-angeles`.
+Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `npm test` con `CHROMIUM_PATH` apuntando a Chrome.
+
+## Specs
+- S1. "con el tema de atajo igual los objetos que salgan allí tienen que tener los colliders y las físicas": todo objeto al alcance del carro en un atajo choca y reacciona. Vale para La Cañada y para el canal.
+- S2. Etapa 1: preparar el juego para varias pistas. La isla queda idéntica (mismos objetos, misma carrera simulada).
+- S3. Etapa 1: Los Ángeles se maneja completa, "todavía sin decorar": circuito de unos 5 km con centro, autopista, mirador y costa.
+- S4. Etapa 1: selector de pista en el menú y récords separados. Pista abierta desde el principio; la historia sigue en la isla.
+- S5. Etapa 2: atajo por un canal de concreto, con rampa de entrada y pilares; con lluvia baja agua por el centro.
+- S6. Etapa 3: ciudad por zonas, sin marcas; letras gigantes SALITRE en la loma.
+- S7. Etapa 4: lluvia, ajustes y publicar.
+
+## Tasks
+- [x] T1 (S1) choques y física de los objetos de La Cañada. Ruta: inline. RED: 18 piedras y 1 poste se atravesaban. GREEN: 18 pruebas
+- [ ] T2 (S2) pista como datos, isla idéntica. Ruta: inline
+- [ ] T3 (S3, S4) Los Ángeles manejable, selector y récords. Ruta: inline
+- [ ] T4 (S5, S1) el canal
+- [ ] T5 (S6) la ciudad
+- [ ] T6 (S7) lluvia, ajustes y publicar
+
+## Log
+- L1 (2026-12-24) Pedido original: "crear otras pista donde correr tipo, monaco, alemania los angeles obviamente con sus respetivos atajos y eso". Diseño aprobado con: "Dale etapa 1 / co el tema de atajo igual los objetos que saln alli tiene que tener el colaiders y las fisicas.."

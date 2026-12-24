@@ -27,7 +27,7 @@ import { stepHeight } from '../world/ramps.js';
 import { stepWreck } from './wrecks.js';
 import { isWet, player } from '../game/state.js';
 import { likesCut, rivalBrain, rivalHit } from '../ai/rivals.js';
-import { agentRamps, agentWalls } from './collisions.js';
+import { agentRamps, agentSolids, agentWalls } from './collisions.js';
 
 /* en el lodo todos levantan el pie: fracción del ritmo en seco */
 export const MUD_PACE = 0.88;
@@ -182,6 +182,7 @@ export function stepAgent(a, dt) {
   a.lr = lerp(a.lr || 0, a.ld, 0.08);
   a.d += a.vl * dt;
   agentWalls(a);
+  agentSolids(a);
   if (a.type != 'npc' && !a.cut) agentRamps(a);
   let ds = a.v * dt;
   if (a.cut) {
