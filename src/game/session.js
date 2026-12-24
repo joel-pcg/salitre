@@ -3,7 +3,8 @@ import { game } from '../core/game.js';
 import { $, abs, min, randRange, store } from '../core/util.js';
 import { AMBIENCES, RIVALS } from '../config/data.js';
 import { cam, scene } from '../render/renderer.js';
-import { atA, deltaS, trackAt, wrapS } from '../world/track.js';
+import { atA, deltaS, wrapS } from '../world/track.js';
+import { roadAt } from '../world/shortcut.js';
 import { CAR_SHAPES, flameMat, makeCar } from '../cars/model.js';
 import { skidGeometry, skidPositions } from '../fx/particles.js';
 import { initAudio } from '../audio/audio.js';
@@ -16,14 +17,16 @@ import { fails, storyMenu } from '../story/story.js';
 import { bot, setAutopilot } from '../ai/autopilot.js';
 import { renderMenu } from '../ui/menu.js';
 
-export function placeCar(p, s, d) {
+export function placeCar(p, s, d, cut = false) {
   p.so = 0;
   p.wr = 0;
   p.yv = 0;
   p.hy = p.vy = 0;
   p.air = false;
   p.sl = 0;
-  const o = trackAt(s, d, atA);
+  const o = roadAt(cut, s, d, atA);
+  p.cut = cut;
+  p.ci = o.ci;
   p.x = o.x;
   p.y = o.y;
   p.z = o.z;

@@ -3,6 +3,7 @@ import { game } from '../core/game.js';
 import { PI, abs, clamp, cos, exp, hypot, max, min, randRange, sign, sin, vec3 } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
 import { TRACK_N, deltaS, ground, slopes, tanX, tanZ, trackPoints, wrapIndex } from '../world/track.js';
+import { cutFloor, inMouth } from '../world/shortcut.js';
 import { isUrban } from '../world/ground.js';
 import { cellKey, moveCell, solidGrid } from '../world/solids.js';
 import { tunnelEnd, tunnelStart } from '../world/scenery.js';
@@ -82,6 +83,10 @@ export function resetWorld() {
 }
 /* altura del suelo dentro y fuera de la vía */
 export function floorAt(k, d, x, z) {
+  if (abs(d) > ROAD_HALF) {
+    const y = cutFloor(x, z);
+    if (y != null) return y;
+  }
   const al = (x - trackPoints[k].x) * tanX[k] + (z - trackPoints[k].z) * tanZ[k],
     ry = trackPoints[k].y + slopes[k] * al,
     a = abs(d);
@@ -267,7 +272,7 @@ export function stepWorld(dt) {
           : ((b.gx = b.p.x), (b.gz = b.p.z), (b.gy = floorAt(k, d, b.p.x, b.p.z))),
       h = b.h;
     /* el muro los devuelve si vienen bajitos */
-    if (abs(abs(d) - ROAD_HALF - 0.2) < 0.45 && b.p.y < gy + 0.85) {
+    if (abs(abs(d) - ROAD_HALF - 0.2) < 0.45 && b.p.y < gy + 0.85 && !(d < 0 && inMouth(k))) {
       const s = sign(d),
         vn = (b.v.x * nx + b.v.z * nz) * s,
         ins = abs(d) < ROAD_HALF + 0.2;

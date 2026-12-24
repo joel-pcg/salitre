@@ -120,6 +120,8 @@ const valueNoise = (x, z) => {
 };
 export const fbm2 = (x, z) =>
   valueNoise(x, z) * 0.55 + valueNoise(x * 2.1, z * 2.1) * 0.3 + valueNoise(x * 4.3, z * 4.3) * 0.15;
+/* caminos que cortan el terreno: cada uno recibe (x, z, altura) y devuelve la altura nueva */
+export const terrainCuts = [];
 export function ground(x, z) {
   const n = nearestTrack(x, z),
     y = trackPoints[n.k].y,
@@ -132,7 +134,9 @@ export function ground(x, z) {
     w = mount;
   } else w = lerp(5.5, hill, no);
   const near0 = out && no < 0.5 ? 22 : 17;
-  return { y: lerp(y - 0.7, w, smooth(near0, out && no < 0.5 ? 62 : 110, n.r)), n, no, out };
+  let gy = lerp(y - 0.7, w, smooth(near0, out && no < 0.5 ? 62 : 110, n.r));
+  for (const cut of terrainCuts) gy = cut(x, z, gy);
+  return { y: gy, n, no, out };
 }
 /* extruye un perfil [[d,y]...] a lo largo de la pista */
 export function strip(prof, a, b, vs, mat, sh) {

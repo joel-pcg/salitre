@@ -25,7 +25,7 @@ import {
   ssrPass,
   sunScreen,
 } from './post.js';
-import { slopes, tanX, tanZ } from '../world/track.js';
+import { roadFrame } from '../world/shortcut.js';
 import { puddleUniform } from '../world/ground.js';
 import { player } from '../game/state.js';
 
@@ -51,9 +51,10 @@ export function draw() {
     const f = Math.tan((cam.fov * PI) / 360);
     ssrPass.uniforms.k.value.set(f * cam.aspect, f);
     cam.updateMatrixWorld();
-    const sl = player.sl && !player.air ? slopes[player.i] : 0;
+    const f0 = roadFrame(player.cut, player.i, player.ci),
+      sl = player.sl && !player.air ? f0.slope : 0;
     ssrPass.uniforms.up.value
-      .set(-sl * tanX[player.i], 1, -sl * tanZ[player.i])
+      .set(-sl * f0.tx, 1, -sl * f0.tz)
       .normalize()
       .transformDirection(cam.matrixWorldInverse);
     quad(ssrPass, ssrA);

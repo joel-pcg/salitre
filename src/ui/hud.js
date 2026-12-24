@@ -1,6 +1,7 @@
 import { game } from '../core/game.js';
 import { $, abs, floor, fmt, max, min } from '../core/util.js';
 import { TRACK_N, trackPoints, wrapIndex } from '../world/track.js';
+import { cutPath } from '../world/shortcut.js';
 import { player } from '../game/state.js';
 import { lapN } from '../game/input.js';
 import { gaps } from '../game/replay.js';
@@ -71,6 +72,16 @@ export function hud(dt) {
     $('heatb').style.width = (game.busted > 0.05 ? game.busted : game.heat / 5) * 100 + '%';
   }
   mapCtx.clearRect(0, 0, 300, 240);
+  mapCtx.beginPath();
+  for (let i = 0; i < cutPath.n; i += 4) mapCtx.lineTo(mapX(cutPath.x[i]), mapZ(cutPath.z[i]));
+  mapCtx.lineWidth = 9;
+  mapCtx.strokeStyle = '#10282fcc';
+  mapCtx.stroke();
+  mapCtx.setLineDash([7, 5]);
+  mapCtx.lineWidth = 4;
+  mapCtx.strokeStyle = '#ffc247';
+  mapCtx.stroke();
+  mapCtx.setLineDash([]);
   mapCtx.beginPath();
   for (let i = 0; i <= TRACK_N; i += 10) {
     const p = trackPoints[wrapIndex(i)];

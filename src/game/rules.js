@@ -1,20 +1,40 @@
 import { game } from '../core/game.js';
 import { $, PI, abs, atan2, cos, floor, fmt, max, min, randRange, rnd, store } from '../core/util.js';
 import { scene } from '../render/renderer.js';
-import { deltaS, tanX, tanZ, trackLength, wrapS } from '../world/track.js';
+import { deltaS, trackLength, wrapS } from '../world/track.js';
+import { roadFrame, sameRoad, shortcut } from '../world/shortcut.js';
 import { beep } from '../audio/audio.js';
 import { shot } from '../physics/wrecks.js';
-import { player, settings } from './state.js';
+import { isWet, player, settings } from './state.js';
 import { earnMoney, money } from './garage.js';
 import { bigMessage, freeSpot, openMenu, popup, spawnAgent, startRace } from './session.js';
 import { pause } from './input.js';
-import { cleanNitro } from '../ai/rivals.js';
+import { cleanNitro, stats } from '../ai/rivals.js';
 import { afterReplay } from './replay.js';
 import { bankDrift } from '../physics/player.js';
 import { fails, missionEnd, missionRules, storyProgress } from '../story/story.js';
 import { bot, botSay, setAutopilot } from '../ai/autopilot.js';
 
 /* ---------- Reglas ---------- */
+/* el atajo paga si lo cruzas sin tumbar troncos ni besar la pared */
+let cutProps = 0,
+  wasCut = false;
+function shortcutRules() {
+  if (!!player.cut == wasCut) return;
+  wasCut = !!player.cut;
+  if (wasCut) {
+    player.cutHit = false;
+    cutProps = stats.pr || 0;
+    popup(isWet() ? '¡La Cañada! Hay lodo' : '¡La Cañada!', 1.6);
+  } else if (player.s > (shortcut.s0 + shortcut.s1) / 2) {
+    if (player.cutHit || (stats.pr || 0) > cutProps) return;
+    /* en el lodo cuesta más, y paga más */
+    const prize = isWet() ? 30 : 18;
+    cleanNitro(prize);
+    game.score += isWet() ? 500 : 250;
+    popup((isWet() ? 'Dominaste el lodo +' : 'Atajo limpio +') + prize + '% nitro', 1.8);
+  }
+}
 export function rules(dt) {
   game.trashTalkCooldown -= dt;
   game.immunity -= dt;
@@ -24,7 +44,7 @@ export function rules(dt) {
   player.draft = false;
   for (const a of game.agents) {
     const g = deltaS(a.s - player.s),
-      dd = abs(a.d - player.d);
+      dd = sameRoad(a, player) ? abs(a.d - player.d) : 99;
     if (a.type != 'cop' && a.v > 25 && g > 5 && g < 28 && dd < 1.6) player.draft = true;
     if (
       (a.type == 'car' || a.type == 'block') &&
@@ -52,6 +72,7 @@ export function rules(dt) {
     }
   }
   if (player.draft) cleanNitro(11 * dt);
+  shortcutRules();
   if (game.mission) {
     missionRules(dt);
     if (game.state != 'run') return;
@@ -94,7 +115,7 @@ export function rules(dt) {
       if (a.type == 'cop') {
         cops++;
         const g = deltaS(player.s - a.s);
-        if (abs(g) < 11) nr = true;
+        if (abs(g) < 11 && sameRoad(a, player)) nr = true;
         if (g > 330 || g < -200) {
           a.s = freeSpot(player.s - 170, a.d, a);
           a.v = player.vf;
@@ -131,13 +152,14 @@ export function rules(dt) {
     }
     const pin =
       game.raceTime - game.anchorTime > 4 &&
-      game.agents.some((a) => a.type == 'cop' && abs(deltaS(a.s - player.s)) < 20);
+      game.agents.some((a) => a.type == 'cop' && sameRoad(a, player) && abs(deltaS(a.s - player.s)) < 20);
     if (((nr && abs(player.vf) < 9) || pin) && !shot.k)
       game.busted += dt / (2.6 + (game.mission ? 0.7 + fails * 0.8 : 0));
     else game.busted = max(0, game.busted - dt * 0.5);
     if (game.busted >= 1) finish(false);
   }
-  if (player.vf > 8 && cos(player.h - atan2(tanX[player.i], tanZ[player.i])) < -0.3) {
+  const f = roadFrame(player.cut, player.i, player.ci);
+  if (player.vf > 8 && cos(player.h - atan2(f.tx, f.tz)) < -0.3) {
     player.offT += dt;
     if (player.offT > 1) bigMessage('Vas en contra', 0.4);
   } else player.offT = 0;

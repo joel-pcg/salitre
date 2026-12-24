@@ -41,6 +41,17 @@ Casi todo se ubica con dos números en vez de `x, z`:
 
 El jugador se simula en coordenadas del mundo. Los demás carros se simulan en `(s, d)` y pasan al mundo solo para chocar.
 
+## El atajo
+
+La Cañada es un segundo camino, definido en `world/shortcut.js`: puntos, bocas y barreras de troncos. `world/shortcutScene.js` lo dibuja.
+
+- **Todo sigue contando en `s` de la vía.** Cada punto del atajo sabe a qué metro de la vía equivale. Por eso las posiciones, las vueltas y el radar funcionan sin saber que existe.
+- **`cut` dice por dónde va cada quien.** Si `player.cut` o `a.cut` es verdadero, `d` se mide desde el centro del atajo. Para ubicar algo usa `roadAt(cut, s, d, out)` y para saber dirección, altura y ancho, `roadFrame`.
+- **Dos carros en caminos distintos pueden tener la misma `s`.** Antes de comparar distancias, pregunta con `sameRoad(a, b)`.
+- **En las bocas se puede estar en los dos caminos.** `mouthWalls` mide cada esquina del carro contra ambos y manda aquel en que está más adentro.
+
+Con lluvia (`isWet()`), la tierra es lodo: menos agarre, menos freno y un tirón lateral que depende del lugar, no del azar. Los charcos están en `mudPools`, y la física y el shader leen los mismos números.
+
 ## Estado compartido
 
 Un módulo ES no puede modificar una variable que importa de otro. Lo que más de un módulo necesita cambiar vive en el objeto `game`, en `core/game.js`. Lo que solo cambia su propio módulo se queda en él y se exporta.
@@ -58,6 +69,7 @@ El código nació compacto y conserva nombres cortos en las variables locales y 
 | `player.vf`, `player.slip` | Velocidad hacia adelante y ángulo de derrape del jugador |
 | `a.v`, `a.vl` | Velocidad a lo largo de la vía y de lado |
 | `a.td` | Carril al que quiere ir |
+| `cut`, `ci` | Si va por el atajo, y en qué punto de él |
 | `a.hit` | Segundos que le quedan sin control tras un golpe |
 | `a.w` | Cuerpo rígido, si está volcado |
 | `hy`, `vy`, `air` | Altura sobre la vía, velocidad vertical y si va en el aire |
@@ -66,5 +78,5 @@ El código nació compacto y conserva nombres cortos en las variables locales y 
 ## Lo que sigue
 
 - **Pistas como datos.** Hoy la isla está escrita dentro de `world/`. Para tener varias pistas, cada una debe ser una definición (trazado, bioma, ciudad, vegetación y cordillera) y `world/` debe construirla y desmontarla.
-- **Atajos.** Necesitan ramas en la pista: hoy `s` asume un solo camino.
+- **Más atajos.** `world/shortcut.js` describe uno solo. Para tener varios, `cut` debe pasar de sí o no a decir cuál.
 - **Modelos glTF.** `cars/model.js` devuelve un objeto con el grupo, la pintura y las ruedas. Un cargador que devuelva lo mismo puede reemplazarlo carro por carro.

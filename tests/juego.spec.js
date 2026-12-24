@@ -157,3 +157,239 @@ test('el primer capítulo se puede ganar', async ({ page }) => {
   });
   expect(won).toBe(true);
 });
+
+// ---------- Atajo de La Cañada ----------
+
+/** Recorre el tramo del atajo con el piloto automático, por la vía o por la tierra. */
+const runSection = (page, route, amb = 'tarde') =>
+  page.evaluate(
+    ([route, amb]) => {
+      const S = window.SALITRE;
+      S.sel.amb = amb;
+      window.begin({ mode: 'time', bot: true });
+      S.agents.length = 0;
+      S.bot.route = route;
+      window.put(S.cut.s0 - 150, 55);
+      S.P.nitro = 0;
+      const start = S.P.prog,
+        length = S.cut.s1 - S.cut.s0 + 260;
+      let used = false,
+        jump = 0,
+        outside = 0,
+        t = 0;
+      while (S.P.prog - start < length && t < 60) {
+        const before = S.P.prog;
+        S.P.nitro = 0;
+        S.step(0.0125);
+        t += 0.0125;
+        jump = Math.max(jump, Math.abs(S.P.prog - before));
+        used ||= S.P.cut;
+        outside = Math.max(outside, S.outsideRoad());
+      }
+      return { t, used, jump, outside, back: !S.P.cut };
+    },
+    [route, amb],
+  );
+
+test('el atajo sale de la vía, vuelve a ella y no regala vuelta', async ({ page }) => {
+  const r = await runSection(page, 'cut');
+  expect(r.used).toBe(true);
+  expect(r.back).toBe(true);
+  expect(r.t).toBeLessThan(30);
+  // el avance es continuo: ni al entrar ni al salir se salta un pedazo de vuelta
+  expect(r.jump).toBeLessThan(2.5);
+  expect(r.outside).toBeLessThan(0.6);
+});
+
+test('el atajo bien manejado gana poco tiempo; la vía sigue siendo competitiva', async ({ page }) => {
+  const road = await runSection(page, 'road');
+  const cut = await runSection(page, 'cut');
+  expect(road.used).toBe(false);
+  expect(road.t - cut.t).toBeGreaterThan(0.4);
+  expect(road.t - cut.t).toBeLessThan(2.5);
+});
+
+test('fuera de las bocas del atajo el muro de la vía sigue cerrado', async ({ page }) => {
+  const worst = await page.evaluate(() => {
+    const S = window.SALITRE;
+    window.begin({ mode: 'time' });
+    S.agents.length = 0;
+    let worst = 0;
+    for (const s of [S.cut.s0 - 60, (S.cut.s0 + S.cut.s1) / 2, S.cut.s1 + 60]) {
+      window.put(s, 30);
+      S.P.h += 0.6; // apunta hacia el lado del atajo
+      S.P.vx = Math.sin(S.P.h) * 30;
+      S.P.vz = Math.cos(S.P.h) * 30;
+      for (let i = 0; i < 100; i++) {
+        S.step(0.0125);
+        worst = Math.min(worst, S.P.d);
+      }
+      if (S.P.cut) return -99;
+    }
+    return worst;
+  });
+  expect(worst).toBeGreaterThan(-9.2);
+});
+
+test('un rival puede tomar el atajo y vuelve a la vía sin saltos', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const S = window.SALITRE;
+    window.begin({ mode: 'race' });
+    const a = S.agents.find((q) => q.type === 'rival');
+    S.agents.length = 0;
+    S.agents.push(a);
+    window.put(S.cut.s0 - 600, 0);
+    Object.assign(a, { s: S.cut.s0 - 80, d: 0, v: 50, prog: S.cut.s0 - 80, takesCut: true });
+    const start = a.prog;
+    let used = false,
+      jump = 0,
+      step = 0;
+    for (let i = 0; i < 80 * 25 && a.prog - start < S.cut.s1 - S.cut.s0 + 200; i++) {
+      const { x, z } = S.placeOf(a),
+        prog = a.prog;
+      a.takesCut = a.takesCut || a.s < S.cut.s0;
+      S.step(0.0125);
+      const q = S.placeOf(a);
+      step = Math.max(step, Math.hypot(q.x - x, q.z - z));
+      jump = Math.max(jump, Math.abs(a.prog - prog));
+      used ||= a.cut;
+    }
+    return { used, back: !a.cut, jump, step, gained: a.prog - start };
+  });
+  expect(r.used).toBe(true);
+  expect(r.back).toBe(true);
+  expect(r.gained).toBeGreaterThan(500);
+  expect(r.jump).toBeLessThan(2.5);
+  expect(r.step).toBeLessThan(1.6); // a 70 m/s son 0.9 m por paso
+});
+
+test('una patrulla que va por la vía no puede trancarte dentro del atajo', async ({ page }) => {
+  const busted = await page.evaluate(() => {
+    const S = window.SALITRE;
+    window.begin({ mode: 'chase' });
+    const cop = S.agents.find((a) => a.type === 'cop');
+    S.agents.length = 0;
+    S.agents.push(cop);
+    const s = (S.cut.s0 + S.cut.s1) / 2;
+    S.putInCut(s);
+    for (let i = 0; i < 160; i++) {
+      Object.assign(cop, { s, d: 0, v: 0 });
+      S.step(0.0125);
+    }
+    return S.busted;
+  });
+  expect(busted).toBe(0);
+});
+
+test('manejando a lo loco por las bocas nadie se sale ni salta de un camino a otro', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P,
+      worst = { outside: 0, jump: 0, height: 0, cut: 0 };
+    let seed = 99;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+      key = (code, on) =>
+        window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true }));
+    for (let run = 0; run < 40; run++) {
+      window.begin({ mode: 'time' });
+      S.agents.length = 0;
+      const s = S.cut.s0 + rand() * (S.cut.s1 - S.cut.s0),
+        speed = 20 + rand() * 50;
+      window.put(s, speed);
+      if (run % 2) S.putInCut(s);
+      if (run % 5 === 4) P.h += Math.PI;
+      P.vx = Math.sin(P.h) * speed;
+      P.vz = Math.cos(P.h) * speed;
+      for (let i = 0; i < 80 * 8; i++) {
+        if (i % 20 === 0) {
+          const turn = rand();
+          key('KeyW', rand() < 0.85);
+          key('KeyS', rand() < 0.12);
+          key('KeyA', turn < 0.36);
+          key('KeyD', turn > 0.64);
+          key('Space', rand() < 0.12);
+        }
+        const { y, prog } = P;
+        S.step(0.0125);
+        worst.outside = Math.max(worst.outside, S.outsideRoad());
+        worst.jump = Math.max(worst.jump, Math.abs(P.prog - prog));
+        worst.height = Math.max(worst.height, Math.abs(P.y - y));
+        worst.cut += P.cut ? 1 : 0;
+      }
+    }
+    return worst;
+  });
+  expect(r.cut).toBeGreaterThan(5000);
+  expect(r.outside).toBeLessThan(0.3);
+  expect(r.jump).toBeLessThan(2.5);
+  expect(r.height).toBeLessThan(0.3);
+});
+
+// ---------- Lodo: el atajo con lluvia ----------
+
+/** Volantazo a 45 m/s y cuánto se va el carro de lado, por la tierra o por el asfalto. */
+const swerve = (page, amb, onCut) =>
+  page.evaluate(
+    ([amb, onCut]) => {
+      const S = window.SALITRE,
+        P = S.P;
+      S.sel.amb = amb;
+      window.begin({ mode: 'time' });
+      S.agents.length = 0;
+      const s = onCut ? 1610 : 300;
+      if (onCut) S.putInCut(s);
+      else window.put(s, 45);
+      Object.assign(P, { vx: Math.sin(P.h) * 45, vz: Math.cos(P.h) * 45, vf: 45 });
+      const key = (code, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code }));
+      let slip = 0;
+      key('KeyW', true);
+      key('KeyD', true);
+      for (let i = 0; i < 40; i++) {
+        S.step(0.0125);
+        slip = Math.max(slip, Math.abs(P.slip));
+      }
+      key('KeyD', false);
+      key('KeyW', false);
+      return slip;
+    },
+    [amb, onCut],
+  );
+
+test('con lluvia el atajo es lodo y el carro patina; el asfalto se maneja igual', async ({ page }) => {
+  const dry = await swerve(page, 'tarde', true),
+    mud = await swerve(page, 'lluvia', true);
+  expect(mud).toBeGreaterThan(dry * 1.5);
+  expect(await swerve(page, 'lluvia', false)).toBeCloseTo(await swerve(page, 'tarde', false), 6);
+});
+
+test('un charco de lodo frena y hace patinar más que el resto del camino', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P;
+    const cross = (amb, d) => {
+      S.sel.amb = amb;
+      window.begin({ mode: 'time' });
+      S.agents.length = 0;
+      const pool = S.mudPools[1];
+      S.putInCut(pool.s - 10, d ?? pool.d);
+      Object.assign(P, { vx: Math.sin(P.h) * 40, vz: Math.cos(P.h) * 40, vf: 40 });
+      for (let i = 0; i < 40; i++) S.step(0.0125);
+      return P.vf;
+    };
+    const pool = S.mudPools[1];
+    return { pool: cross('lluvia'), beside: cross('lluvia', -Math.sign(pool.d) * 3), dry: cross('tarde') };
+  });
+  expect(r.pool).toBeLessThan(r.beside - 1);
+  expect(r.dry).toBeGreaterThan(r.beside - 0.5);
+});
+
+test('con lodo el atajo se puede cruzar, pero ya no regala tiempo', async ({ page }) => {
+  const road = await runSection(page, 'road', 'lluvia'),
+    dry = await runSection(page, 'cut'),
+    mud = await runSection(page, 'cut', 'lluvia');
+  expect(mud.used && mud.back).toBe(true);
+  expect(mud.outside).toBeLessThan(0.3);
+  expect(mud.t).toBeGreaterThan(dry.t + 0.4);
+  // sigue siendo una apuesta: cerca de la vía, ni regalo ni castigo
+  expect(Math.abs(mud.t - road.t)).toBeLessThan(1.2);
+});

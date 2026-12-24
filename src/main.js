@@ -11,6 +11,7 @@ import './render/post.js';
 
 // Mundo
 import './world/track.js';
+import './world/shortcut.js';
 import './world/textures.js';
 import './world/ground.js';
 import './world/geometry.js';
@@ -29,6 +30,7 @@ import './audio/audio.js';
 
 // Rampas, vuelcos y estado del jugador
 import './world/ramps.js';
+import './world/shortcutScene.js';
 import './physics/wrecks.js';
 import './game/state.js';
 

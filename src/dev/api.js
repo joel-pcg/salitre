@@ -1,8 +1,10 @@
 import { game } from '../core/game.js';
+import { abs, max } from '../core/util.js';
 import { CARS } from '../config/data.js';
 import { cam, gl, scene } from '../render/renderer.js';
 import { size } from '../render/post.js';
 import { STEP, cornerSpeed, curvature, deltaS, trackAt, trackLength } from '../world/track.js';
+import { mudPools, roadAt, roadFrame, shortcut } from '../world/shortcut.js';
 import { photos } from '../world/textures.js';
 import { solidBox, solidGrid } from '../world/solids.js';
 import { chunks } from '../world/instances.js';
@@ -14,7 +16,7 @@ import { player, settings } from '../game/state.js';
 import { draw } from '../render/draw.js';
 import { currentBuild, garageData, toggleGarage } from '../game/garage.js';
 import { probeStep, probes, setAmbience } from '../game/ambience.js';
-import { openMenu, spawnAgent, startRace } from '../game/session.js';
+import { openMenu, placeCar, spawnAgent, startRace } from '../game/session.js';
 import { chargeNitro, spinout, stats } from '../ai/rivals.js';
 import { introEnd } from '../game/intro.js';
 import { endReplay } from '../game/replay.js';
@@ -31,7 +33,7 @@ import { floorAt, movedProps } from '../physics/world.js';
 import { addDent, cleanPaint } from '../physics/player.js';
 import { currentRank } from '../game/rules.js';
 import { CHAPTERS, chapter, nextLine, playCutscene, skipCutscene, storyMenu } from '../story/story.js';
-import { setAutopilot } from '../ai/autopilot.js';
+import { bot, setAutopilot } from '../ai/autopilot.js';
 import { hud } from '../ui/hud.js';
 import { advance, cull, step, visuals } from '../game/loop.js';
 
@@ -79,6 +81,13 @@ window.SALITRE = {
   tick: advance,
   ramps,
   at: trackAt,
+  cut: shortcut,
+  mudPools,
+  bot,
+  placeOf: (a) => roadAt(a.cut, a.s, a.d, {}),
+  putInCut: (s, d = 0) => placeCar(player, s, d, true),
+  /** Cuántos metros se salió el centro del carro de todo camino; 0 si va por donde se puede. */
+  outsideRoad: () => max(0, abs(player.d) - roadFrame(player.cut, player.i, player.ci).half),
   smash,
   crunch,
   dent: addDent,

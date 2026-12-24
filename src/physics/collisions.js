@@ -1,7 +1,17 @@
 import { game } from '../core/game.js';
 import { abs, clamp, cos, hypot, lerp, max, min, randRange, rnd, sign, sin, vec3 } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
-import { deltaS, slopes, tanX, tanZ, trackAt, trackPoints, wrapS } from '../world/track.js';
+import { deltaS, tanX, tanZ, trackAt, trackPoints, wrapS } from '../world/track.js';
+import {
+  CUT_HALF,
+  inMouth,
+  noses,
+  projectCut,
+  roadAt,
+  roadFrame,
+  sameRoad,
+  shortcut,
+} from '../world/shortcut.js';
 import { monotoneCurve } from '../cars/model.js';
 import { puff } from '../fx/particles.js';
 import { thump } from '../audio/audio.js';
@@ -39,6 +49,8 @@ export const WALL = ROAD_HALF + 0.1,
   bodyTmpA = makeBody(),
   bodyTmpB = makeBody(),
   atC = {};
+/* del centro al muro, según el camino en que va cada uno */
+const halfWidth = (a) => (a.cut ? CUT_HALF : WALL);
 export function shapeOf(c) {
   if (c.hb) return c.hb;
   const S = c.S,
@@ -88,8 +100,9 @@ export function playerBody(b) {
   b.vx = player.vx;
   b.vz = player.vz;
   b.w = player.wr;
-  b.tx = tanX[player.i];
-  b.tz = tanZ[player.i];
+  const f = roadFrame(player.cut, player.i, player.ci);
+  b.tx = f.tx;
+  b.tz = f.tz;
   b.y0 = player.hy || 0;
   b.y1 = b.y0 + q.H;
   b.im = 1 / (q.m * (1.08 + 0.06 * (player.gear?.cha || 0)));
@@ -104,8 +117,9 @@ export function agentBody(b, a) {
     const w = a.w,
       k = w.i,
       q = a.car.hc || (a.car.hc = corners(a.car));
-    b.tx = tanX[k];
-    b.tz = tanZ[k];
+    const f = roadFrame(a.cut, k, w.ci);
+    b.tx = f.tx;
+    b.tz = f.tz;
     b.x = w.p.x;
     b.z = w.p.z;
     b.vx = w.v.x;
@@ -113,8 +127,7 @@ export function agentBody(b, a) {
     b.w = w.w.y;
     b.im = 1 / 0.62;
     b.iw = b.im / 2.4;
-    const ry =
-      trackPoints[k].y + slopes[k] * ((w.p.x - trackPoints[k].x) * b.tx + (w.p.z - trackPoints[k].z) * b.tz);
+    const ry = f.y + f.slope * ((w.p.x - f.x) * b.tx + (w.p.z - f.z) * b.tz);
     let lo = 9,
       hi = -9;
     const H = [];
@@ -162,7 +175,7 @@ export function agentBody(b, a) {
     return b;
   }
   const q = shapeOf(a.car),
-    o = trackAt(a.s, a.d, atC);
+    o = roadAt(a.cut, a.s, a.d, atC);
   b.tx = sin(o.h);
   b.tz = cos(o.h);
   b.h = o.h + agentHeading(a);
@@ -305,7 +318,8 @@ function applyImpulse(b, jx, jz, dx, dz) {
   const t = dx * b.tx + dz * b.tz;
   o.s = wrapS(o.s + t);
   o.prog += t;
-  o.d = clamp(o.d - dx * b.tz + dz * b.tx, -WALL, WALL);
+  const half = halfWidth(o);
+  o.d = clamp(o.d - dx * b.tz + dz * b.tx, -half, half);
   o.v += vx * b.tx + vz * b.tz;
   o.vl = (o.vl || 0) - vx * b.tz + vz * b.tx;
   o.sp = clamp((o.sp || 0) + dw, -7, 7);
@@ -403,7 +417,7 @@ export function collidePlayer(a) {
       !long &&
       (a.type == 'cop' || a.type == 'rival') &&
       vt > 22 &&
-      (rel > 10 * cq || (rel > 6.2 * cq && abs(a.d) > 6.1 && a.d * s > 0)) &&
+      (rel > 10 * cq || (rel > 6.2 * cq && abs(a.d) > halfWidth(a) - 3 && a.d * s > 0)) &&
       !a.slam &&
       smash(a, A, B, max(rel, 24), vt, true)
     )
@@ -478,7 +492,7 @@ export function collideAgents() {
         b.inv > 0 ||
         (a.type == 'block' && b.type == 'block') ||
         abs(deltaS(b.s - a.s)) > 6.5 ||
-        abs(b.d - a.d) > 6
+        (sameRoad(a, b) && abs(b.d - a.d) > 6)
       )
         continue;
       const A = agentBody(bodyTmpA, a),
@@ -579,9 +593,13 @@ export function playerWalls() {
     }
   contact.x /= n;
   contact.z /= n;
+  player.d -= s * pen;
+  bounce(A, nx, nz, s, pen);
+}
+/* saca el carro del muro y le devuelve el golpe en la esquina que tocó (`contact`) */
+function bounce(A, nx, nz, s, pen) {
   player.x -= nx * s * pen;
   player.z -= nz * s * pen;
-  player.d -= s * pen;
   const qx = contact.x - A.x,
     qz = contact.z - A.z,
     vn = ((A.vx + A.w * qz) * nx + (A.vz - A.w * qx) * nz) * s;
@@ -602,6 +620,7 @@ export function playerWalls() {
     z = contact.z;
   if (vn > 0.8 || rnd() < 0.3) sparks(x, player.y, z, vn > 4 ? 9 : 1);
   if (vn > 4) {
+    player.cutHit = true;
     game.shake = max(game.shake, min(1, vn * 0.05));
     damagePlayer(vn * 0.006);
     if (vn > 6)
@@ -620,13 +639,81 @@ export function playerWalls() {
     bankDrift(true);
   }
 }
+/* bocas del atajo y camino de tierra: se puede estar en cualquiera de los dos caminos, así que
+   cada esquina del carro se mide contra los dos y manda el que la tenga más adentro */
+const cornerAt = {};
+export function mouthWalls() {
+  const joined = inMouth(player.i, 3),
+    near = player.s > shortcut.s0 && player.s < shortcut.s1;
+  if (!player.cut && !near) return playerWalls();
+  const A = playerBody(bodyTmpA),
+    road = trackPoints[player.i],
+    rx = tanX[player.i],
+    rz = tanZ[player.i];
+  let worst = 0,
+    side = 1,
+    tx = 0,
+    tz = 0;
+  for (let i = 0; i < 8; i++) {
+    const x = A.X[i],
+      z = A.Z[i],
+      dm = (x - road.x) * -rz + (z - road.z) * rx,
+      pm = joined ? abs(dm) - WALL : 99;
+    projectCut(x, z, player.ci, cornerAt, 4);
+    const pc = cornerAt.end ? 99 : abs(cornerAt.d) - CUT_HALF,
+      p = min(pm, pc);
+    if (p <= worst) continue;
+    worst = p;
+    contact.x = x;
+    contact.z = z;
+    if (pm < pc) {
+      side = sign(dm);
+      tx = rx;
+      tz = rz;
+    } else {
+      const f = roadFrame(true, 0, cornerAt.ci);
+      side = sign(cornerAt.d);
+      tx = f.tx;
+      tz = f.tz;
+    }
+  }
+  if (worst > 0 && worst < 90) {
+    A.tx = tx;
+    A.tz = tz;
+    bounce(A, -tz, tx, side, worst);
+  }
+  hitNose(A);
+}
+/* la punta entre los dos caminos es un poste gordo: contra eso sí se choca de frente */
+function hitNose(A) {
+  const q = shapeOf(player.car);
+  for (const n of noses) {
+    const dx = n.x - player.x,
+      dz = n.z - player.z;
+    if (dx * dx + dz * dz > 25) continue;
+    const lz = dx * A.fx + dz * A.fz,
+      lx = dz * A.fx - dx * A.fz,
+      px = q.W + n.r - abs(lx),
+      pz = lz > 0 ? q.f + n.r - lz : lz - q.r + n.r;
+    if (px <= 0 || pz <= 0) continue;
+    const front = pz < px,
+      k = front ? sign(lz) : sign(lx),
+      nx = front ? A.fx : -A.fz,
+      nz = front ? A.fz : A.fx;
+    contact.x = n.x - nx * k * n.r;
+    contact.z = n.z - nz * k * n.r;
+    A.tx = -nz;
+    A.tz = nx;
+    bounce(A, nx, nz, k, min(px, pz, 0.6));
+  }
+}
 export function agentWalls(a) {
   const q = shapeOf(a.car),
     h = agentHeading(a),
     c = cos(h),
     n = abs(sin(h)),
     e = n < 0.02 ? q.W : max(q.W * c * sign(c) + max(q.f, -q.r) * n - 0.18 * n, q.W),
-    lim = WALL - e;
+    lim = halfWidth(a) - e;
   if (abs(a.d) <= lim) return;
   const s = sign(a.d);
   a.d = s * lim;

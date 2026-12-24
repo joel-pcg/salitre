@@ -17,6 +17,7 @@ import {
 import { cam } from './renderer.js';
 import { H, W, outputPass } from './post.js';
 import { deltaS } from '../world/track.js';
+import { sameRoad } from '../world/shortcut.js';
 import { crashCamera, shot } from '../physics/wrecks.js';
 import { player } from '../game/state.js';
 import { garageAngle, garageOpen } from '../game/garage.js';
@@ -78,7 +79,7 @@ export function camera(dt) {
     let near = 0;
     for (const a of game.agents) {
       const g = deltaS(a.s - player.s);
-      if (g < -2.5 && g > -12 && abs(a.d - player.d) < 2.8) near = 1;
+      if (g < -2.5 && g > -12 && abs(a.d - player.d) < 2.8 && sameRoad(a, player)) near = 1;
     }
     cameraLift += (near - cameraLift) * (1 - exp(-4 * dt));
     const D = (game.cameraMode ? 7.6 : 5.7) + sp * 0.012 + cameraLift * 0.5,

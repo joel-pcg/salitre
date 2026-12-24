@@ -3,6 +3,7 @@ import { PI, abs, atan2, color3, cos, lerp, randRange, rnd, sin, vec3 } from '..
 import { ROAD_HALF } from '../config/data.js';
 import { scene } from '../render/renderer.js';
 import { STEP, TRACK_N, atA, curvature, deltaS, trackAt, wrapIndex } from './track.js';
+import { inMouth } from './shortcut.js';
 import { urbanEnd, urbanStart } from './ground.js';
 import { box, cyl, matrix4, merge, vertexColorMat } from './geometry.js';
 import { solidBox, solidPost } from './solids.js';
@@ -71,6 +72,7 @@ import { Panels, carGeometry, carPaint, shadowGeo, shadowMat } from '../cars/mod
   const gp = [];
   for (let i = urbanEnd; i < urbanStart; i++)
     for (const s of [-1, 1]) {
+      if (s < 0 && inMouth(i, -1)) continue;
       const o = trackAt(i * STEP, s * (ROAD_HALF + 0.32), atA);
       gp.push({ m: matrix4(o.x, o.y, o.z, 0, o.h) });
     }

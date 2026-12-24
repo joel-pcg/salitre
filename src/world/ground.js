@@ -3,6 +3,7 @@ import { PI, abs, randRange, rnd, smooth } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
 import { NOISE, scene } from '../render/renderer.js';
 import { TRACK_N, curvature, ground, strip, trackPoints, wrapIndex } from './track.js';
+import { mouths } from './shortcut.js';
 import { canvasTexture, crack, photoMaterial, photos, speckle, wetnessUniform } from './textures.js';
 
 const roadT = canvasTexture(1024, 2048, (g, w, h) => {
@@ -246,14 +247,22 @@ const steelMat = new THREE.MeshStandardMaterial({
   roughness: 0.42,
   side: 2,
 });
-for (const s of [-1, 1])
+/* la defensa de la izquierda se corta donde sale y donde entra el atajo */
+const railRuns = {
+  1: [[urbanEnd, urbanStart]],
+  [-1]: [urbanEnd, ...mouths.flat(), urbanStart].reduce(
+    (l, v, i) => (i % 2 ? l.at(-1).push(v) : l.push([v]), l),
+    [],
+  ),
+};
+for (const [s, a, b] of [-1, 1].flatMap((s) => railRuns[s].map((r) => [s, ...r])))
   strip(
     [0.42, 0.48, 0.55, 0.62, 0.69, 0.76, 0.82].map((y, i) => [
       s * (ROAD_HALF + [0.24, 0.14, 0.14, 0.24, 0.14, 0.14, 0.24][i]),
       y,
     ]),
-    urbanEnd,
-    urbanStart,
+    a,
+    b,
     4,
     steelMat,
     true,

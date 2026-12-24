@@ -1,19 +1,96 @@
 import { game } from '../core/game.js';
 import { abs, clamp, exp, floor, lerp, max, min, randRange, sin, wrapA } from '../core/util.js';
-import { STEP, TRACK_N, cornerSpeed, curvature, deltaS, wrapIndex, wrapS } from '../world/track.js';
+import {
+  STEP,
+  TRACK_N,
+  cornerSpeed,
+  curvature,
+  deltaS,
+  tanX,
+  tanZ,
+  trackAt,
+  trackPoints,
+  wrapIndex,
+  wrapS,
+} from '../world/track.js';
+import {
+  CUT_STEP,
+  cutAt,
+  cutGates,
+  cutIndex,
+  cutPath,
+  projectCut,
+  sameRoad,
+  shortcut,
+} from '../world/shortcut.js';
 import { stepHeight } from '../world/ramps.js';
 import { stepWreck } from './wrecks.js';
-import { player } from '../game/state.js';
-import { rivalBrain, rivalHit } from '../ai/rivals.js';
+import { isWet, player } from '../game/state.js';
+import { likesCut, rivalBrain, rivalHit } from '../ai/rivals.js';
 import { agentRamps, agentWalls } from './collisions.js';
 
+/* en el lodo todos levantan el pie: fracción del ritmo en seco */
+export const MUD_PACE = 0.88;
+/* ---------- Rivales por el atajo ---------- */
+/* lado libre según la próxima barrera de troncos */
+export function cutLane(s) {
+  const g = cutGates.find((q) => q.s > s - 5);
+  return g ? g.lane : 0;
+}
+const SWITCH = -7.6, // tan a la izquierda, ya está en los dos caminos a la vez
+  spot = {},
+  onCut = {};
+function followRoute(a) {
+  const { s0, s1 } = shortcut;
+  if (a.s < s0 - 260 || a.s > s1) {
+    a.takesCut = undefined;
+    a.cut = false;
+    return;
+  }
+  if (a.s < s0) {
+    a.takesCut ??= likesCut(a);
+    if (a.takesCut && a.s > s0 - 130) a.td = -3.6;
+    return;
+  }
+  if (!a.takesCut) return;
+  const i = Math.round(cutIndex(a.s)),
+    dm = cutPath.dm[i],
+    leaving = i > cutPath.n / 2;
+  if (!a.cut) {
+    a.td = dm;
+    if (leaving || dm > SWITCH) return;
+    /* si no llegó a tiempo al borde, sigue por la vía */
+    if (abs(a.d - dm) > 3.4) {
+      a.takesCut = false;
+      return;
+    }
+    const o = trackAt(a.s, a.d, spot);
+    projectCut(o.x, o.z, i, onCut);
+    a.cut = true;
+    a.prog += onCut.s - a.s;
+    a.s = onCut.s;
+    a.d = onCut.d;
+    a.yaw += wrapA(o.h - cutAt(a.s, a.d, onCut).h);
+  } else if (leaving && dm > SWITCH) {
+    const o = cutAt(a.s, a.d, spot),
+      k = o.i,
+      q = trackPoints[k],
+      s = k * STEP + (o.x - q.x) * tanX[k] + (o.z - q.z) * tanZ[k];
+    a.cut = a.takesCut = false;
+    a.prog += s - a.s;
+    a.s = s;
+    a.d = (o.x - q.x) * -tanZ[k] + (o.z - q.z) * tanX[k];
+    a.td = a.d;
+    a.yaw += wrapA(o.h - trackAt(a.s, a.d, onCut).h);
+  }
+}
 /* ---------- Otros carros ---------- */
 export function stepAgent(a, dt) {
   if (a.w) {
     stepWreck(a, dt);
     return;
   }
-  {
+  if (!a.cut) {
     const e = stepHeight(a, a.s, a.d, a.v, dt);
     if (e == 2) game.shake = max(game.shake, abs(deltaS(a.s - player.s)) < 20 ? 0.2 : 0);
   }
@@ -33,6 +110,15 @@ export function stepAgent(a, dt) {
       tv *= rivalBrain(a, dt, i);
       if (a.boost) ac += 9;
     } else a.boost = false;
+    followRoute(a);
+    if (a.cut) {
+      const j = min(cutPath.n - 1, floor(cutIndex(a.s)) + 4);
+      if (game.state == 'run') tv = min(tv, cutPath.speed[j] * a.skill * (isWet() ? MUD_PACE : 1.02));
+      /* y colean */
+      if (isWet() && a.hit <= 0) a.sp = (a.sp || 0) + sin(game.time * 3.7 + a.skill * 90) * 3.2 * dt;
+      if (!(a.at > 0)) a.td = cutLane(a.s);
+      ac *= 0.85;
+    }
   } else if (a.type == 'car') tv = min(a.v0 ?? (a.v0 = a.v), cornerSpeed[i] * 0.8);
   else if (a.type == 'cop') {
     const g = deltaS(player.s - a.s);
@@ -46,7 +132,7 @@ export function stepAgent(a, dt) {
       if (pv < 16 && abs(g) < 40) tv = g > 0 ? 0 : 30;
     }
     a.td =
-      abs(g) < 45
+      abs(g) < 45 && !player.cut
         ? player.d + (abs(g) < 7 && game.mode != 'race' ? 0 : (a.off ?? (a.off = randRange(-2.5, 2.5))))
         : 0;
     if (game.state != 'run') tv = 0;
@@ -73,7 +159,7 @@ export function stepAgent(a, dt) {
   }
   if (a.type != 'block' && a.hit <= 0)
     for (const b of game.agents) {
-      if (b === a || (b.w && a.type == 'cop')) continue;
+      if (b === a || (b.w && a.type == 'cop') || !sameRoad(a, b)) continue;
       const g = deltaS(b.s - a.s),
         dd = b.d - a.d;
       if (a.type == 'rival' && b.type == 'rival' && !b.w && abs(g) < 4.6 && abs(dd) < 2.2)
@@ -96,7 +182,13 @@ export function stepAgent(a, dt) {
   a.lr = lerp(a.lr || 0, a.ld, 0.08);
   a.d += a.vl * dt;
   agentWalls(a);
-  if (a.type != 'npc') agentRamps(a);
-  a.s = wrapS(a.s + a.v * dt);
-  a.prog += a.v * dt;
+  if (a.type != 'npc' && !a.cut) agentRamps(a);
+  let ds = a.v * dt;
+  if (a.cut) {
+    /* por la tierra cada metro corrido vale más metros de vía */
+    const k = min(cutPath.n - 2, floor(cutIndex(a.s)));
+    ds *= (cutPath.s[k + 1] - cutPath.s[k]) / CUT_STEP;
+  }
+  a.s = wrapS(a.s + ds);
+  a.prog += ds;
 }

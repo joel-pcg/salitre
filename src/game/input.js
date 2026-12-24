@@ -31,7 +31,7 @@ addEventListener('keydown', (e) => {
     popup(game.crashCamOn ? 'Cámara de choques encendida' : 'Cámara de choques apagada');
   }
   if (k == 'KeyR' && game.state == 'run') {
-    placeCar(player, player.s, 0);
+    placeCar(player, player.s, 0, player.cut);
     game.cameraReset = true;
   }
   if (k == 'KeyP' || k == 'Escape') pause();

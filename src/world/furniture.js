@@ -3,6 +3,7 @@ import { PI, abs, color3, cos, randRange, rnd, sin } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
 import { scene } from '../render/renderer.js';
 import { STEP, TRACK_N, atA, atB, curvature, deltaS, trackAt } from './track.js';
+import { inMouth } from './shortcut.js';
 import { canvasTexture } from './textures.js';
 import { urbanEnd, urbanStart } from './ground.js';
 import { box, cyl, matrix4, merge, vertexColorMat } from './geometry.js';
@@ -274,6 +275,7 @@ board(
   for (let i = 0; i < TRACK_N; i += 5)
     if (abs(curvature[i]) > 0.0085) {
       const l = curvature[i] > 0;
+      if (!l && inMouth(i, 3)) continue;
       const sg = board(
         i * STEP,
         l ? ROAD_HALF + 0.9 : -ROAD_HALF - 0.9,

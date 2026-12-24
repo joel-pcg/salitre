@@ -19,7 +19,8 @@ import {
 import { AMBIENCES } from '../config/data.js';
 import { cam, hemi, sea, seaUniforms, sky, sun, sunDir } from '../render/renderer.js';
 import { H, outputPass, size } from '../render/post.js';
-import { atA, deltaS, slopes, tanX, tanZ, trackAt, trackPoints } from '../world/track.js';
+import { atA, deltaS } from '../world/track.js';
+import { roadAt, roadFrame } from '../world/shortcut.js';
 import { rainTimeUniform, terrainUniforms } from '../world/ground.js';
 import { chunks } from '../world/instances.js';
 import { windUniform } from '../world/vegetation.js';
@@ -29,7 +30,7 @@ import { particleMat, puff, skid, skidLast, stepParts } from '../fx/particles.js
 import { band, beep, glideTo, synth, thump } from '../audio/audio.js';
 import { RAMP_HEIGHT, RAMP_LEN } from '../world/ramps.js';
 import { cleanWrecks, shot, stepDebris, tmpR, updateTimeScale } from '../physics/wrecks.js';
-import { flames, headlight, player, settings } from './state.js';
+import { flames, headlight, isWet, player, settings } from './state.js';
 import { draw } from '../render/draw.js';
 import { garageAngle, garageOpen } from './garage.js';
 import { probeAt, probeStep, rain, rainUniforms, smokeColor } from './ambience.js';
@@ -39,7 +40,7 @@ import { intro } from './intro.js';
 import { recordReplay, startReplay, stepReplay } from './replay.js';
 import { agentHeading, collideAgents, collidePlayer } from '../physics/collisions.js';
 import { stepProps, stepWorld } from '../physics/world.js';
-import { stepPlayer } from '../physics/player.js';
+import { inMud, mudColor, onDirt, stepPlayer } from '../physics/player.js';
 import { stepAgent } from '../physics/agents.js';
 import { rules } from './rules.js';
 import { stepCutscene } from '../story/story.js';
@@ -74,7 +75,10 @@ function sound(dt) {
   glideTo(synth.ef.frequency, 350 + rpm * 1500 + (player.boost ? 900 : 0));
   glideTo(synth.eg.gain, on * (0.07 + rpm * 0.07));
   glideTo(synth.sq.gain, on * (player.drift ? min(0.22, abs(player.slip) * 0.4) : 0));
-  glideTo(synth.wi.gain, on * v * v * 0.00005 + (rain.visible && !game.paused ? 0.09 : 0));
+  glideTo(
+    synth.wi.gain,
+    on * v * (v * 0.00005 + (onDirt() ? 0.0032 : 0)) + (rain.visible && !game.paused ? 0.09 : 0),
+  );
   glideTo(synth.ni.gain, on * (player.boost ? 0.22 : 0));
   let c = 0;
   for (const a of game.agents) if (a.type == 'cop') c = max(c, 1 - abs(deltaS(a.s - player.s)) / 170);
@@ -205,7 +209,7 @@ export function visuals(dt) {
       a.car.g.position.copy(w.p).add(tmpR);
       spinWheels(a.car, min(20, abs(a.v)), 0, dt * game.timeScale);
     } else {
-      const o = trackAt(a.s, a.d, atA),
+      const o = roadAt(a.cut, a.s, a.d, atA),
         h = a.hy || 0;
       a.car.sh.visible = !a.air;
       poseCar(
@@ -241,14 +245,17 @@ export function visuals(dt) {
       game.state != 'cine' &&
       !game.paused &&
       !player.air &&
-      (player.so > 0 || (player.drift && abs(player.slip) > 0.1) || (player.brk && player.vf > 28));
+      (player.so > 0 ||
+        (player.drift && abs(player.slip) > 0.1) ||
+        (player.brk && player.vf > 28) ||
+        (inMud() && player.vf > 4));
   for (let w = 0; w < 2; w++) {
     const q = w ? 0.86 : -0.86,
       x = player.x - fx * zz - fz * q,
       z = player.z - fz * zz + fx * q;
     if (sk) {
       skid(w, x, player.y + 0.035, z, -fz, fx);
-      if (player.drift || player.so > 0 || rnd() < 0.3)
+      if (!inMud() && (player.drift || player.so > 0 || rnd() < 0.3))
         puff(
           x,
           player.y + 0.25,
@@ -264,6 +271,49 @@ export function visuals(dt) {
         );
     } else skidLast[w] = null;
   }
+  /* polvo de La Cañada: lo levanta cualquiera que vaya por la tierra */
+  if (!game.paused)
+    for (const c of [player, ...game.agents]) {
+      const v = c.vf ?? c.v;
+      if (!c.cut || c.air || c.w || v < 7 || abs(deltaS(c.s - player.s)) > 150) continue;
+      if (c !== player && rnd() < 0.5) continue;
+      const p = c.car.g.position,
+        h = c.car.g.rotation.y,
+        w = randRange(-0.9, 0.9);
+      if (isWet()) {
+        /* mojada no levanta polvo: tira pegotes de lodo */
+        const q = w < 0 ? -0.85 : 0.85;
+        puff(
+          p.x - sin(h) * 1.6 + cos(h) * q,
+          p.y + 0.2,
+          p.z - cos(h) * 1.6 - sin(h) * q,
+          sin(h) * v * 0.35 + randRange(-1.6, 1.6),
+          randRange(1.5, 4.8),
+          cos(h) * v * 0.35 + randRange(-1.6, 1.6),
+          randRange(0.4, 0.8),
+          randRange(0.07, 0.2),
+          0.15,
+          mudColor,
+          0.9,
+          'mud',
+        );
+        continue;
+      }
+      puff(
+        p.x - sin(h) * 2 + cos(h) * w,
+        p.y + 0.25,
+        p.z - cos(h) * 2 - sin(h) * w,
+        sin(h) * v * 0.2 + randRange(-1.2, 1.2),
+        randRange(0.7, 2.2),
+        cos(h) * v * 0.2 + randRange(-1.2, 1.2),
+        randRange(0.9, 1.7),
+        0.7,
+        4.2,
+        [smokeColor[0] * 1.02, smokeColor[1] * 0.78, smokeColor[2] * 0.54],
+        min(0.34, v * 0.008),
+      );
+    }
+  if (onDirt() && !calm) game.shake = max(game.shake, min(0.22, abs(player.vf) * 0.0036));
   for (const a of game.agents)
     if (a.hit > 1 && rnd() < 0.4) {
       const p = a.car.g.position;
@@ -341,12 +391,9 @@ export function visuals(dt) {
     rainTimeUniform.value = game.time % 900;
     splashUniforms.t.value = game.time % 900;
     splashUniforms.c.value.copy(cam.position);
-    splashUniforms.y.value =
-      trackPoints[player.i].y +
-      ((cam.position.x - trackPoints[player.i].x) * tanX[player.i] +
-        (cam.position.z - trackPoints[player.i].z) * tanZ[player.i]) *
-        slopes[player.i];
-    splashUniforms.sl.value.set(slopes[player.i] * tanX[player.i], 0, slopes[player.i] * tanZ[player.i]);
+    const f = roadFrame(player.cut, player.i, player.ci);
+    splashUniforms.y.value = f.y + ((cam.position.x - f.x) * f.tx + (cam.position.z - f.z) * f.tz) * f.slope;
+    splashUniforms.sl.value.set(f.slope * f.tx, 0, f.slope * f.tz);
     haloUniforms.px.value = (H * game.pixelRatio) / (2 * Math.tan((cam.fov * PI) / 360));
   }
   const sp = hypot(player.vx, player.vz),

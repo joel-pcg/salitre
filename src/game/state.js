@@ -32,6 +32,8 @@ game.autopilot = false;
 settings.dif ??= 1;
 if (!CARS[settings.car] || !AMBIENCES[settings.amb])
   settings = { car: 0, col: 0, mode: 'race', amb: 'tarde', dif: 1 };
+/* con lluvia, la tierra del atajo se vuelve lodo */
+export const isWet = () => !!AMBIENCES[settings.amb].wet;
 export const player = {
   x: 0,
   z: 0,

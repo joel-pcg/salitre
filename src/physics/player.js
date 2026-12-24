@@ -6,6 +6,7 @@ import {
   clamp,
   cos,
   exp,
+  floor,
   hypot,
   max,
   min,
@@ -15,28 +16,29 @@ import {
   wrapA,
 } from '../core/util.js';
 import { outputPass } from '../render/post.js';
+import { STEP, atA, deltaS, tanX, tanZ, trackAt, trackPoints, wrapIndex, wrapS } from '../world/track.js';
 import {
-  STEP,
-  atA,
-  deltaS,
-  slopes,
-  tanX,
-  tanZ,
-  trackAt,
-  trackPoints,
-  wrapIndex,
-  wrapS,
-} from '../world/track.js';
+  CUT_HALF,
+  cutAt,
+  cutIndex,
+  inMouth,
+  mudDepth,
+  projectCut,
+  roadFrame,
+  shortcut,
+} from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { RAMP_HEIGHT, RAMP_LEN, stepHeight } from '../world/ramps.js';
 import { land, startShot } from './wrecks.js';
-import { player } from '../game/state.js';
+import { isWet, player } from '../game/state.js';
+import { thump } from '../audio/audio.js';
 import { popup } from '../game/session.js';
 import { cleanNitro } from '../ai/rivals.js';
-import { playerRamps, playerWalls } from './collisions.js';
+import { WALL, mouthWalls, playerRamps, playerWalls } from './collisions.js';
 
 /* ---------- Física del jugador ---------- */
 export const sparkColor = [4, 1.7, 0.5];
+export const mudColor = [0.075, 0.052, 0.036];
 export function sparks(x, y, z, n) {
   for (let i = 0; i < n; i++)
     puff(
@@ -69,6 +71,28 @@ export function addDent(c, x, y, z, d) {
   }
   D[k].set(x, y, z, min(0.27, d));
 }
+/* entrar a un charco: lodo por los aires y un golpe sordo */
+function splashMud(k) {
+  thump(170, 0.3 + 0.5 * k, 0.35);
+  game.shake = max(game.shake, 0.35 * k);
+  for (let i = 0; i < 26; i++) {
+    const w = i % 2 ? 1 : -1;
+    puff(
+      player.x - cos(player.h) * w + randRange(-0.4, 0.4),
+      player.y + 0.2,
+      player.z + sin(player.h) * w + randRange(-0.4, 0.4),
+      player.vx * 0.55 - cos(player.h) * w * randRange(2, 7),
+      randRange(2, 7) * (0.5 + 0.5 * k),
+      player.vz * 0.55 + sin(player.h) * w * randRange(2, 7),
+      randRange(0.5, 1),
+      randRange(0.12, 0.34),
+      0.25,
+      mudColor,
+      0.92,
+      'mud',
+    );
+  }
+}
 export function cleanPaint(c) {
   c.paint.U.uDmg.value = 0;
   c.paint.U.uD.value.forEach((q) => q.set(0, 0, 0, 0));
@@ -78,6 +102,30 @@ export function damagePlayer(v) {
   u.value = min(1, u.value + v);
   outputPass.uniforms.hit.value = 1;
 }
+/* En qué camino va el jugador. En las bocas los dos se pisan: manda aquel en que está más adentro */
+const cutHere = {};
+function followCut() {
+  const near = player.s > shortcut.s0 && player.s < shortcut.s1;
+  if (!player.cut && !(near && inMouth(player.i, 3))) return false;
+  projectCut(player.x, player.z, player.cut ? player.ci : Math.round(cutIndex(player.s)), cutHere);
+  player.ci = cutHere.ci;
+  const i = player.cut ? floor(cutHere.s / STEP) : player.i;
+  if (player.cut && !cutHere.end && !inMouth(i, 6)) return true;
+  const d = (player.x - trackPoints[i].x) * -tanZ[i] + (player.z - trackPoints[i].z) * tanX[i],
+    offRoad = abs(d) - WALL,
+    offCut = cutHere.end ? 99 : abs(cutHere.d) - CUT_HALF;
+  if (player.cut ? offRoad < offCut - 0.4 || d > -WALL + 1.6 : offRoad < offCut + 0.8 || d > -WALL + 0.8) {
+    if (player.cut) player.i = i;
+    player.cut = false;
+  } else player.cut = true;
+  return player.cut;
+}
+/* tierra bajo las gomas: fuera del asfalto se agarra menos y se corre menos */
+export const onDirt = () => !!player.cut && !player.air;
+/* con lluvia es lodo: patina, no acelera, no frena, y los charcos lo empeoran todo */
+export const inMud = () => onDirt() && isWet();
+/* el lodo tira del carro para un lado y para el otro. Depende del lugar y no del azar: se puede aprender */
+const mudPull = (s) => sin(s * 0.17 + 1) + 0.7 * sin(s * 0.063);
 export function stepPlayer(I, dt) {
   if (player.air) I = { s: 0, g: 0, b: 0, h: false, n: false };
   if (player.so > 0) {
@@ -86,7 +134,8 @@ export function stepPlayer(I, dt) {
     player.vx *= q;
     player.vz *= q;
     player.yv = player.so > 0 ? player.sod * 4 * PI * (1 - (player.so / 1.7) ** 1.7) : 0;
-    player.h += wrapA(atan2(tanX[player.i], tanZ[player.i]) - player.h) * min(1, dt * 3);
+    const f = roadFrame(player.cut, player.i, player.ci);
+    player.h += wrapA(atan2(f.tx, f.tz) - player.h) * min(1, dt * 3);
     I = { s: 0, g: 0, b: 0, h: false, n: false };
   }
   const c = player.spec,
@@ -108,14 +157,17 @@ export function stepPlayer(I, dt) {
   player.boost = I.n && player.nitro > 0 && vf > 5 && I.g > 0;
   if (player.boost) player.nitro = max(0, player.nitro - 27 * (1 - 0.08 * (player.gear?.nit || 0)) * dt);
   else player.nitro = min(100, player.nitro + 1.6 * dt);
-  const vm = c.vmax * (player.boost ? 1.24 : 1) * (player.draft ? 1.05 : 1),
-    ac = c.acc + (player.boost ? 17 : 0);
+  const dirt = onDirt(),
+    mud = inMud(),
+    pool = mud ? mudDepth(player.x, player.z) : 0,
+    vm = c.vmax * (player.boost ? 1.24 : 1) * (player.draft ? 1.05 : 1) * (mud ? 0.86 : dirt ? 0.93 : 1),
+    ac = (c.acc + (player.boost ? 17 : 0)) * (mud ? 0.8 - 0.3 * pool : 1);
   if (I.g) vf += ac * I.g * (1 - (max(vf, 0) / vm) ** 2) * dt * (player.drift ? 0.85 : 1);
   else vf -= vf * 0.22 * dt;
   if (vf > vm) vf -= (vf - vm) * 0.9 * dt;
   if (I.b) {
     if (vf > 1) {
-      vf -= 34 * I.b * dt;
+      vf -= (mud ? 25 : 34) * I.b * dt;
       player.rv = 0;
     } else if (!I.g) {
       player.rv = (player.rv || 0) + dt;
@@ -126,8 +178,9 @@ export function stepPlayer(I, dt) {
     if (!I.g && !player.air) vf *= exp(-(vf < -0.05 ? 4 : abs(vf) < 1.4 ? 6 : 0) * dt);
   }
   if (I.h && !player.drift) vf -= min(abs(vf), 18 * dt) * sign(vf);
-  if (I.g || abs(vf) > 1.4) vf -= 9.8 * 0.5 * slopes[player.i] * dt;
-  const gk = player.drift ? 1.75 : 9 * c.grip,
+  if (I.g || abs(vf) > 1.4) vf -= 9.8 * 0.5 * roadFrame(player.cut, player.i, player.ci).slope * dt;
+  if (pool > 0) vf *= exp(-0.75 * pool * dt);
+  const gk = player.drift ? (mud ? 1.3 : 1.75) : (mud ? 2.7 - 1.3 * pool : dirt ? 5 : 9) * c.grip,
     nl = vl * exp(-gk * dt);
   vf += (abs(vl) - abs(nl)) * (player.drift ? 0.72 : 0.35) * sign(vf || 1);
   vl = nl;
@@ -139,9 +192,13 @@ export function stepPlayer(I, dt) {
   player.h -= player.st * yr * dt;
   if (player.drift) player.h -= player.slip * (abs(player.slip) > 0.75 ? 4 : 0.9) * dt;
   player.wr = (player.wr || 0) * exp(-(player.air ? 0.5 : 4.6) * dt);
+  if (mud && abs(vf) > 8) player.wr += mudPull(player.s) * (0.55 + 1.5 * pool) * min(1, abs(vf) / 45) * dt;
+  if (pool > 0.3 && !(player.pool > 0.3) && abs(vf) > 8) splashMud(min(1, abs(vf) / 45));
+  player.pool = pool;
   player.h += player.wr * dt;
   player.x += player.vx * dt;
   player.z += player.vz * dt;
+  const cut = followCut();
   let b = 1e9,
     k = player.i;
   for (let j = -8; j <= 8; j++) {
@@ -152,17 +209,17 @@ export function stepPlayer(I, dt) {
       k = i;
     }
   }
-  player.i = k;
+  player.i = cut ? floor(cutHere.s / STEP) : k;
   let al = (player.x - trackPoints[k].x) * tanX[k] + (player.z - trackPoints[k].z) * tanZ[k];
-  const ns = wrapS(k * STEP + al);
+  const ns = cut ? cutHere.s : wrapS(k * STEP + al);
   player.prog += deltaS(ns - player.s);
   player.s = ns;
-  const o = trackAt(ns, 0, atA),
+  const o = cut ? cutAt(ns, 0, atA) : trackAt(ns, 0, atA),
     nx = -cos(o.h),
     nz = sin(o.h);
   player.d = (player.x - o.x) * nx + (player.z - o.z) * nz;
   {
-    const e = stepHeight(player, ns, player.d, vf, dt);
+    const e = cut ? 0 : stepHeight(player, ns, player.d, vf, dt);
     if (e == 1) {
       player.js = ns;
       if (vf > 27) startShot('salto');
@@ -179,8 +236,9 @@ export function stepPlayer(I, dt) {
     player.sl +=
       ((player.sl || 0) == player.sl ? q - player.sl : q) * min(1, dt * (player.air ? 4 : 14)) || 0;
   }
-  playerWalls();
-  playerRamps();
+  if (cut || inMouth(player.i, 3)) mouthWalls();
+  else playerWalls();
+  if (!cut) playerRamps();
   if (player.drift && abs(player.slip) > 0.12) {
     player.pts += abs(player.slip) * sp * dt * 5;
     cleanNitro(abs(player.slip) * 36 * dt);

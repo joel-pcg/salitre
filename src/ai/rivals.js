@@ -1,11 +1,12 @@
 import { game } from '../core/game.js';
 import { abs, clamp, cos, lerp, max, min, randRange, rnd, sign, sin } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
-import { atA, cornerSpeed, deltaS, trackAt, trackLength } from '../world/track.js';
+import { atA, cornerSpeed, deltaS, trackLength } from '../world/track.js';
+import { roadAt, sameRoad } from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { beep, thump } from '../audio/audio.js';
 import { startShot, wreck } from '../physics/wrecks.js';
-import { player, settings } from '../game/state.js';
+import { isWet, player, settings } from '../game/state.js';
 import { bigMessage, popup } from '../game/session.js';
 import { bankDrift, damagePlayer, sparkColor, sparks } from '../physics/player.js';
 import { radioLine } from '../story/story.js';
@@ -109,13 +110,24 @@ export function chargeNitro(p, label, full) {
 export const cleanNitro = (v) => {
   player.nitro = min(100, player.nitro + v * (1 + 0.1 * (player.gear?.nit || 0)));
 };
+/* al atajo se tiran los bravos y los rápidos; en Salvajes, casi todos */
+export const likesCut = (a) => {
+  const p = PERSONALITIES[a.name] || PERSONALITIES.Tranquilo;
+  /* con lodo lo piensan dos veces */
+  return (
+    rnd() <
+    clamp((0.12 + 0.3 * p.ag + 0.12 * p.nt) * (0.35 + 0.65 * fierce()), 0.05, 0.75) * (isWet() ? 0.65 : 1)
+  );
+};
 /* decide y mueve: devuelve el factor de velocidad */
 export function rivalBrain(a, dt, i) {
   const p = PERSONALITIES[a.name] || PERSONALITIES.Tranquilo,
     F = fierce(),
     heat0 = p.ag + min(1, a.rage || 0) * p.furia,
-    gp = deltaS(player.s - a.s),
-    dd = player.d - a.d;
+    /* si van por caminos distintos, para él es como si no estuvieras cerca */
+    apart = !sameRoad(a, player),
+    gp = apart ? 999 : deltaS(player.s - a.s),
+    dd = apart ? 99 : player.d - a.d;
   let m = 1;
   a.rage = max(0, (a.rage || 0) - dt * 0.03);
   a.ac = (a.ac ?? randRange(4, 8)) - dt;
@@ -123,6 +135,7 @@ export function rivalBrain(a, dt, i) {
   a.boost = false;
   a.inv = max(0, (a.inv || 0) - dt);
   if (game.raceTime < 5 || player.air || a.air) return 1;
+  if (a.at > 0 && !sameRoad(a, a.aim)) a.at = a.slam = 0;
   /* embestida: se abre un poquito, y se tira */
   if (a.at > 0) {
     a.at -= dt;
@@ -161,6 +174,7 @@ export function rivalBrain(a, dt, i) {
           b.type == 'rival' &&
           !b.w &&
           !b.inv &&
+          sameRoad(a, b) &&
           abs(deltaS(b.s - a.s)) < 4.5 &&
           abs(b.d - a.d) < 6 &&
           rnd() < 0.5 * p.ag * F
@@ -296,7 +310,7 @@ export function rivalHit(a, b, g, dd, dt) {
     );
   if (abs(b.d) > 5.6 && rnd() < 0.4 * fierce()) {
     if (rnd() < 0.4 && b.v > 40) {
-      const o = trackAt(b.s, b.d, atA);
+      const o = roadAt(b.cut, b.s, b.d, atA);
       wreck(b, sin(o.h) * b.v * 0.8, cos(o.h) * b.v * 0.8, 24, false);
       if (abs(deltaS(b.s - player.s)) < 160) popup(a.name + ' sacó a ' + b.name, 2);
     } else {

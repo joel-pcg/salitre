@@ -15,6 +15,7 @@ const PARTICLES = 420,
     add: new Float32Array(PARTICLES),
     k: 0,
     a0: new Float32Array(PARTICLES),
+    heavy: new Uint8Array(PARTICLES),
   };
 for (let i = 0; i < PARTICLES; i++) particles.v[i] = [0, 0, 0];
 const pg = new THREE.BufferGeometry();
@@ -37,6 +38,7 @@ export const particleMat = new THREE.ShaderMaterial({
 export const particlePoints = new THREE.Points(pg, particleMat);
 particlePoints.frustumCulled = false;
 scene.add(particlePoints);
+/* `add`: true brilla y cae (chispas); 'mud' cae sin brillar (lodo) */
 export function puff(x, y, z, vx, vy, vz, life, sz, gr, c, a, add) {
   const i = (particles.k = (particles.k + 1) % PARTICLES);
   particles.p.set([x, y, z], i * 3);
@@ -46,14 +48,15 @@ export function puff(x, y, z, vx, vy, vz, life, sz, gr, c, a, add) {
   particles.g[i] = gr;
   particles.c.set([c[0], c[1], c[2], a], i * 4);
   particles.a0[i] = a;
-  particles.add[i] = add ? 1 : 0;
+  particles.add[i] = add && add !== 'mud' ? 1 : 0;
+  particles.heavy[i] = add ? 1 : 0;
 }
 export function stepParts(dt) {
   for (let i = 0; i < PARTICLES; i++) {
     if (particles.l[i] <= 0) continue;
     particles.l[i] -= dt;
     const v = particles.v[i];
-    if (particles.add[i]) v[1] -= 14 * dt;
+    if (particles.heavy[i]) v[1] -= 14 * dt;
     for (let j = 0; j < 3; j++) particles.p[i * 3 + j] += v[j] * dt;
     particles.s[i] += particles.g[i] * dt;
     particles.c[i * 4 + 3] = particles.a0[i] * max(0, particles.l[i] / particles.m[i]);

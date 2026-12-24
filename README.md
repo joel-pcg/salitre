@@ -37,6 +37,7 @@ También funciona con control y con pantalla táctil.
 - **Cuatro modos:** historia de seis capítulos, carrera contra cinco rivales, persecución policial y contrarreloj.
 - **Cuatro ambientes:** día, tarde, noche y lluvia.
 - **Garaje:** mejoras de potencia y estilo que se compran con lo que ganas.
+- **Un atajo con riesgo:** La Cañada, un camino de tierra que corta la loma. Ahorra tiempo si lo cruzas limpio y lo cobra si tocas un tronco. Los rivales también lo toman. Con lluvia se vuelve lodo: el carro patina y hay charcos que esquivar.
 - **Rivales con carácter:** cada uno maneja distinto y guarda rencor si le pegas.
 - **Choques físicos:** contorno real por modelo, vuelcos, abolladuras donde fue el golpe y objetos que se tumban.
 - **Nitro que premia manejar bien:** rozar, derrapar e ir a rebufo cargan. Los choques seguidos no dan nada.

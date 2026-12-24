@@ -8,6 +8,7 @@ import {
   color3,
   cos,
   exp,
+  floor,
   hypot,
   lerp,
   max,
@@ -19,29 +20,18 @@ import {
   store,
   vec3,
 } from '../core/util.js';
-import { ROAD_HALF } from '../config/data.js';
 import { cam, scene } from '../render/renderer.js';
 import { H, W } from '../render/post.js';
-import {
-  STEP,
-  atA,
-  deltaS,
-  slopes,
-  tanX,
-  tanZ,
-  trackAt,
-  trackPoints,
-  wrapIndex,
-  wrapS,
-} from '../world/track.js';
+import { STEP, atA, deltaS, trackPoints, wrapIndex, wrapS } from '../world/track.js';
 import { matrix4 } from '../world/geometry.js';
+import { projectCut, roadAt, roadFrame } from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { audioCtx, beep, synth, thump } from '../audio/audio.js';
 import { player } from '../game/state.js';
 import { smokeColor } from '../game/ambience.js';
 import { bigMessage, popup } from '../game/session.js';
 import { backIn, chargeNitro, onTakedown } from '../ai/rivals.js';
-import { WALL, contact, corners, crunch } from './collisions.js';
+import { contact, corners, crunch } from './collisions.js';
 import { floorAt, hitWorld, soundFalloff } from './world.js';
 import { addDent, bankDrift, cleanPaint, damagePlayer, sparkColor, sparks } from './player.js';
 import { radioLine } from '../story/story.js';
@@ -136,7 +126,7 @@ game.crashCamOn = store.get('camara', true);
 game.over = false;
 export function wreck(a, vx, vz, hit, mine) {
   if (a.w) return;
-  const o = trackAt(a.s, a.d, atA),
+  const o = roadAt(a.cut, a.s, a.d, atA),
     tx = sin(o.h),
     tz = cos(o.h),
     rx = -tz,
@@ -152,6 +142,7 @@ export function wreck(a, vx, vz, hit, mine) {
   const k = clamp((hit - 12) / 24, 0.4, 1.4);
   a.w = {
     i: o.i,
+    ci: o.ci,
     t: 0,
     rest: 0,
     snd: 0,
@@ -220,6 +211,7 @@ export function wreck(a, vx, vz, hit, mine) {
     chargeNitro(20, '¡Al aire!');
   }
 }
+const cutHere = {};
 export function stepWreck(a, dt) {
   const w = a.w;
   w.t += dt;
@@ -239,17 +231,24 @@ export function stepWreck(a, dt) {
       k = i;
     }
   }
+  if (a.cut) {
+    projectCut(w.p.x, w.p.z, w.ci, cutHere);
+    w.ci = cutHere.ci;
+    k = floor(cutHere.s / STEP);
+  }
   w.i = k;
-  const nx = -tanZ[k],
-    nz = tanX[k],
-    al = (w.p.x - trackPoints[k].x) * tanX[k] + (w.p.z - trackPoints[k].z) * tanZ[k],
+  const f0 = roadFrame(a.cut, k, w.ci),
+    half = f0.half,
+    nx = -f0.tz,
+    nz = f0.tx,
+    al = (w.p.x - f0.x) * f0.tx + (w.p.z - f0.z) * f0.tz,
     os = a.s;
-  a.s = wrapS(k * STEP + al);
+  a.s = a.cut ? cutHere.s : wrapS(k * STEP + al);
   a.prog += deltaS(a.s - os);
-  a.d = (w.p.x - trackPoints[k].x) * nx + (w.p.z - trackPoints[k].z) * nz;
-  a.v = w.v.x * tanX[k] + w.v.z * tanZ[k];
-  const ry = trackPoints[k].y + slopes[k] * al,
-    out = abs(a.d) > ROAD_HALF + 0.75;
+  a.d = (w.p.x - f0.x) * nx + (w.p.z - f0.z) * nz;
+  a.v = w.v.x * f0.tx + w.v.z * f0.tz;
+  const ry = f0.y + f0.slope * al,
+    out = abs(a.d) > half + 0.65;
   if (out) {
     if ((w.gn = (w.gn || 0) + 1) % 3 == 1 || w.gy == null) {
       w.gy = floorAt(k, a.d, w.p.x, w.p.z);
@@ -259,14 +258,14 @@ export function stepWreck(a, dt) {
   }
   const gy = out ? w.gy : ry;
   /* el muro lo devuelve a la vía si viene bajito; si viene alto, vuela por encima */
-  if (!out && abs(a.d) > ROAD_HALF - 2.6 && w.p.y < ry + 1.5) {
+  if (!out && abs(a.d) > half - 2.7 && w.p.y < ry + 1.5) {
     const s = sign(a.d);
     let e = 0;
     for (const c of a.car.hc || (a.car.hc = corners(a.car))) {
       tmpR.copy(c).applyQuaternion(w.q);
       if (w.p.y + tmpR.y < ry + 1) e = max(e, (tmpR.x * nx + tmpR.z * nz) * s);
     }
-    const pen = abs(a.d) + e - WALL,
+    const pen = abs(a.d) + e - half,
       vn = (w.v.x * nx + w.v.z * nz) * s;
     if (pen > 0) {
       const k = min(pen, 0.25);
@@ -563,16 +562,17 @@ export function crashCamera(dt) {
     hit = s.k == 'hit';
   if (hit && s.t < 0.75) {
     const w = s.a.w,
-      i = player.i,
-      tx = tanX[i],
-      tz = tanZ[i],
+      f0 = roadFrame(player.cut, player.i, player.ci),
+      tx = f0.tx,
+      tz = f0.tz,
+      half = f0.half,
       nx = -tz,
       nz = tx,
       c = player.car.g.position,
       mx0 = (w.p.x + c.x) / 2,
       mz0 = (w.p.z + c.z) / 2,
       md = (s.a.d + player.d) / 2,
-      cd = clamp(md - s.side * 0 + (md > 0 ? -1 : 1) * 5.4, -ROAD_HALF + 0.7, ROAD_HALF - 0.7),
+      cd = clamp(md - s.side * 0 + (md > 0 ? -1 : 1) * 5.4, -half + 0.8, half - 0.8),
       f = 2.2 + s.t * 1.4;
     cam.position.set(
       mx0 + tx * f + nx * (cd - md) + randRange(-0.03, 0.03),
@@ -588,19 +588,22 @@ export function crashCamera(dt) {
     return;
   }
   const p = hit ? s.a.w.p : player.car.g.position,
-    i = hit ? s.a.w.i : player.i,
-    tx = tanX[i],
-    tz = tanZ[i],
+    f0 = hit ? roadFrame(s.a.cut, s.a.w.i, s.a.w.ci) : roadFrame(player.cut, player.i, player.ci),
+    tx = f0.tx,
+    tz = f0.tz,
+    half = f0.half,
+    fy = f0.y,
+    fs = f0.slope,
     nx = -tz,
     nz = tx,
     d = hit ? s.a.d : player.d,
     e = hit ? (s.t - 0.75) / (s.T - 0.75) : s.t / s.T,
     f = hit ? lerp(15, 8.5, e) : lerp(9, 5.5, e),
-    cd = clamp(d + s.side * (hit ? 3.2 : 4.2), -ROAD_HALF + 0.9, ROAD_HALF - 0.9),
+    cd = clamp(d + s.side * (hit ? 3.2 : 4.2), -half + 1, half - 1),
     lat = cd - d,
     x = p.x + tx * f + nx * lat,
     z = p.z + tz * f + nz * lat,
-    y = trackPoints[i].y + slopes[i] * f + (hit ? 1.5 + max(0, p.y - trackPoints[i].y - 1) * 0.35 : 0.75);
+    y = fy + fs * f + (hit ? 1.5 + max(0, p.y - fy - 1) * 0.35 : 0.75);
   if (s.cut) {
     camPos.set(x, y, z);
     s.cut = false;

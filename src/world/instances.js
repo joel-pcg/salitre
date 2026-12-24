@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { floor } from '../core/util.js';
 import { scene } from '../render/renderer.js';
+import { blocksCut } from './shortcut.js';
 
 /* ---------- Instancias por sectores ---------- */
 export const chunks = [];
 export function instancedChunks(parts, list, maxD, sh, cell = 230) {
   const M = new Map();
   for (const e of list) {
-    const p = e.m.elements,
-      k = floor(p[12] / cell) + '_' + floor(p[14] / cell);
+    const p = e.m.elements;
+    if (e.gone || (!e.onCut && blocksCut(p[12], p[14], 1))) continue;
+    const k = floor(p[12] / cell) + '_' + floor(p[14] / cell);
     M.has(k) ? M.get(k).push(e) : M.set(k, [e]);
   }
   for (const l of M.values())

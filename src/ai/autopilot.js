@@ -1,8 +1,10 @@
 import { game } from '../core/game.js';
-import { $, abs, atan2, clamp, floor, max, min, wrapA } from '../core/util.js';
-import { STEP, atB, cornerSpeed, curvature, deltaS, tanX, tanZ, trackAt, wrapIndex } from '../world/track.js';
+import { $, abs, atan2, clamp, floor, max, min, rnd, wrapA } from '../core/util.js';
+import { STEP, atB, cornerSpeed, curvature, deltaS, wrapIndex } from '../world/track.js';
+import { cutIndex, cutPath, mouths, roadAt, roadFrame, sameRoad, shortcut } from '../world/shortcut.js';
 import { ramps } from '../world/ramps.js';
-import { player } from '../game/state.js';
+import { MUD_PACE, cutLane } from '../physics/agents.js';
+import { isWet, player } from '../game/state.js';
 import { currentRank } from '../game/rules.js';
 import { cutscene, nextLine, radioLine } from '../story/story.js';
 
@@ -92,6 +94,18 @@ export function setAutopilot(v) {
   $('botb').textContent = v ? 'Tomar el volante' : 'Que maneje Cocuyo';
   $('bott').hidden = !v;
 }
+/* ¿por la vía o por La Cañada? `bot.route` lo fija ('cut' o 'road'); si no, lo echa a suerte en cada vuelta */
+function wantsCut() {
+  const { s0, s1 } = shortcut;
+  if (player.cut) return true;
+  if (player.s < s0 - 170 || player.s > s1) {
+    bot.pick = undefined;
+    return false;
+  }
+  bot.pick ??= bot.route ? bot.route == 'cut' : game.autopilot && game.mode != 'follow' && rnd() < 0.55;
+  /* pasada la boca de entrada ya no hay por dónde */
+  return bot.pick && player.i < mouths[0][1] - 3;
+}
 export function botDrive() {
   const dt = 0.0125,
     v = player.vf,
@@ -108,7 +122,8 @@ export function botDrive() {
     bot.stuck += dt;
     if (bot.stuck > 0.7) {
       bot.stuck = 0;
-      const e = wrapA(player.h - atan2(tanX[player.i], tanZ[player.i]));
+      const f = roadFrame(player.cut, player.i, player.ci),
+        e = wrapA(player.h - atan2(f.tx, f.tz));
       bot.rev = 1.4;
       bot.rs = clamp(-(abs(e) > 0.15 ? e * 3 : player.d * 0.4), -1, 1);
       botSay('tra');
@@ -117,6 +132,7 @@ export function botDrive() {
   /* elegir carril: costo por tráfico, por moverse y por alejarse de la línea de carrera */
   const k0 = curvature[wrapIndex(player.i + floor((14 + v * 0.7) / STEP))],
     line = clamp(-k0 * 170, -2.2, 2.2);
+  const cut = wantsCut();
   let gapV = 99,
     gap = 999;
   if ((bot.think -= dt) <= 0) {
@@ -125,7 +141,7 @@ export function botDrive() {
     for (let d = -7; d <= 7; d += 1.75) {
       let c = abs(d - line) * 0.5 + abs(d - player.d) * 0.3 + abs(d - bot.lane) * 0.45;
       for (const a of game.agents) {
-        if (a === game.followTarget && game.mode == 'follow') continue;
+        if ((a === game.followTarget && game.mode == 'follow') || !sameRoad(a, player)) continue;
         const g = deltaS(a.s - player.s),
           cl = v - a.v,
           w = a.W + 1.45;
@@ -149,18 +165,27 @@ export function botDrive() {
       }
     }
   }
+  if (cut) bot.lane = player.s > shortcut.s0 ? cutLane(player.s) : -1;
   for (const a of game.agents) {
     const g = deltaS(a.s - player.s);
+    if (!sameRoad(a, player)) continue;
     if (g > 2 && g < gap && abs(a.d - player.d) < a.W + 1.05) {
       gap = g;
       gapV = a.v;
     }
   }
   bot.tl = clamp(bot.lane, (bot.tl ?? player.d) - dt * 9, (bot.tl ?? player.d) + dt * 9);
-  const o = trackAt(player.s + 10 + max(8, v) * 0.55, bot.tl, atB),
+  /* en la tierra mira más cerca: el camino es angosto y hay que esquivar */
+  const ahead = player.s + (player.cut ? 8 + max(8, v) * 0.36 : 10 + max(8, v) * 0.55),
+    dirt = cut && ahead > shortcut.s0 && ahead < shortcut.s1,
+    o = roadAt(dirt, ahead, dirt && !player.cut ? 0 : bot.tl, atB),
     e = wrapA(atan2(o.x - player.x, o.z - player.z) - player.h);
-  I.s = clamp(-e * 4, -1, 1);
+  I.s = clamp(-e * (player.cut ? (isWet() ? 14 : 9) : 4), -1, 1);
   let t = cornerSpeed[player.i] * 0.98 * min(1, 0.45 + 0.55 * player.spec.grip);
+  if (dirt && player.i > mouths[0][0] + 6)
+    t =
+      cutPath.speed[Math.round(cutIndex(player.s + v * (isWet() ? 0.45 : 0.2)))] *
+      (isWet() ? MUD_PACE : 0.99);
   if (gap < 7 + max(0, v - gapV) * 1.05) t = min(t, gapV + 1);
   if (game.mode == 'follow' && game.followTarget) {
     const g = deltaS(game.followTarget.s - player.s);
@@ -170,7 +195,8 @@ export function botDrive() {
   I.b = v > t + 2.5 ? min(1, (v - t) / 7) : 0;
   let str = 0;
   for (let j = 0; j < 40; j++) str = max(str, abs(curvature[wrapIndex(player.i + j)]));
-  const go = game.mode != 'follow' && v > 22 && v < t - 3 && str < 0.0062 && gap > 45 && abs(I.s) < 0.35;
+  const go =
+    !cut && game.mode != 'follow' && v > 22 && v < t - 3 && str < 0.0062 && gap > 45 && abs(I.s) < 0.35;
   const esc =
     game.mode == 'chase' &&
     v > 8 &&
