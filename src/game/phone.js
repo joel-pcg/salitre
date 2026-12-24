@@ -8,8 +8,8 @@ import { popup } from './session.js';
  * nitro. Si el teléfono no da permiso para leer el movimiento, o no tiene sensor, salen las flechas.
  */
 export const isPhone = matchMedia('(pointer:coarse)').matches;
-const DEAD = 1.5, // grados en los que todavía va derecho
-  FULL = 26, // grados para doblar a fondo
+const DEAD = 2, // grados en los que todavía va derecho
+  FULL = 38, // grados para doblar a fondo; con 26 un gesto chico ya doblaba demasiado
   isApple = /iPhone|iPad|iPod/.test(navigator.userAgent),
   root = document.documentElement,
   canTurn = !!(root.requestFullscreen && screen.orientation?.lock);
@@ -46,7 +46,7 @@ function read(e) {
 export function tilt() {
   if (!live) return null;
   const d = roll - center;
-  return sign(d) * clamp((abs(d) - DEAD) / (FULL - DEAD), 0, 1) ** 1.25;
+  return sign(d) * clamp((abs(d) - DEAD) / (FULL - DEAD), 0, 1) ** 1.3;
 }
 /** Con inclinación bastan freno y nitro; sin ella, vuelven las flechas. */
 export function showControls() {

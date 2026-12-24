@@ -95,6 +95,23 @@ test('en el teléfono se dobla inclinando, y el centro es como estaba al arranca
   expect(straight.v).toBeGreaterThan(45); // acelera solo
 });
 
+test('en el teléfono una inclinación chica dobla poco, y frenar en una curva suave no derrapa', async ({
+  page,
+}) => {
+  await open(page);
+  await start(page);
+  const [small, half, full, brake] = await page.evaluate(() => [
+    window.drive(10),
+    window.drive(20),
+    window.drive(40),
+    window.drive(15, true),
+  ]);
+  expect(small.turn).toBeGreaterThan(0.01);
+  expect(small.turn).toBeLessThan(full.turn * 0.22);
+  expect(half.turn).toBeLessThan(full.turn * 0.55);
+  expect(brake.drift).toBe(0);
+});
+
 test('en el teléfono el freno frena derecho y derrapa doblando', async ({ page }) => {
   await open(page);
   await start(page);
