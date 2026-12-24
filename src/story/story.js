@@ -99,8 +99,8 @@ const CHARACTERS = {
       top: '<path d="M46 71q14-9 28 0q-7 3-14 1q-7 2-14-1z" fill="#231915"/><path d="M30 38q2-24 30-24t30 24q-30-9-60 0z" fill="#0f4d54"/><path d="M33 37q27-9 54 0l1 7q-28-8-56 0z" fill="#0a2d32"/><circle cx="60" cy="27" r="6" fill="#e9b44a"/><path d="M26 98h14M80 98h14" stroke="#e9b44a" stroke-width="4"/>',
     }),
   },
-  claude: {
-    n: 'Claude',
+  cocuyo: {
+    n: 'Cocuyo',
     svg: `<svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" fill="#17555c"/><circle cx="60" cy="60" r="40" fill="none" stroke="#fff6ea" stroke-width="11"/><path d="M22 56h76M60 62v36" stroke="#fff6ea" stroke-width="10"/><circle cx="60" cy="60" r="13" fill="#ff5b45"/></svg>`,
   },
   compadre: {

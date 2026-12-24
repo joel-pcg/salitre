@@ -6,7 +6,7 @@ import { player } from '../game/state.js';
 import { currentRank } from '../game/rules.js';
 import { cutscene, nextLine, radioLine } from '../story/story.js';
 
-/* ---------- Claude al volante: piloto automático que mira la vía y decide ---------- */
+/* ---------- Cocuyo al volante: piloto automático que mira la vía y decide ---------- */
 export const bot = {
   lane: 0,
   think: 0,
@@ -59,7 +59,6 @@ const BOT_LINES = {
       'Mira cómo se achica el malecón.',
     ],
     pol: [
-      'Oficial, yo solo soy un modelo de lenguaje.',
       'Si me paran, tú manejabas.',
       'Los papeles están en la otra guantera.',
       'Nos siguen. ¿Serán fanáticos?',
@@ -80,7 +79,7 @@ export function botSay(k, p = 1) {
   do i = (Math.random() * l.length) | 0;
   while (i == lastLine[k]);
   lastLine[k] = i;
-  radioLine('claude', l[i]);
+  radioLine('cocuyo', l[i]);
   bot.say = k == 'rec' ? 16 : 10;
 }
 export function setAutopilot(v) {
@@ -90,7 +89,7 @@ export function setAutopilot(v) {
     bot.rev = bot.stuck = 0;
     bot.say = 0;
   }
-  $('botb').textContent = v ? 'Tomar el volante' : 'Que maneje Claude';
+  $('botb').textContent = v ? 'Tomar el volante' : 'Que maneje Cocuyo';
   $('bott').hidden = !v;
 }
 export function botDrive() {
