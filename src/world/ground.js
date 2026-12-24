@@ -3,8 +3,8 @@ import { PI, abs, randRange, rnd, smooth } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
 import { track } from '../config/tracks.js';
 import { NOISE, scene } from '../render/renderer.js';
-import { TRACK_N, curvature, ground, strip, trackPoints, wrapIndex } from './track.js';
-import { mouths } from './shortcut.js';
+import { STEP, TRACK_N, curvature, ground, strip, trackAt, trackPoints, wrapIndex } from './track.js';
+import { blocksCut, mouths, surface } from './shortcut.js';
 import { canvasTexture, crack, photoMaterial, photos, speckle, wetnessUniform } from './textures.js';
 
 const roadT = canvasTexture(1024, 2048, (g, w, h) => {
@@ -161,6 +161,20 @@ const dirtMat = photoMaterial(
   0.8,
   1,
 );
+/* la franja de tierra de la orilla se corta donde un canal pasa por debajo */
+const shoulderRuns = { 1: [[urbanEnd, urbanStart]], [-1]: [] };
+{
+  let a = -1;
+  for (let i = urbanEnd; i <= urbanStart; i++) {
+    const o = trackAt(i * STEP, -ROAD_HALF - 8, {}),
+      free = i < urbanStart && !(surface == 'canal' && blocksCut(o.x, o.z, 1));
+    if (free && a < 0) a = i;
+    if (!free && a >= 0) {
+      shoulderRuns[-1].push([a, i]);
+      a = -1;
+    }
+  }
+}
 for (const s of [-1, 1]) {
   strip(
     [
@@ -184,16 +198,17 @@ for (const s of [-1, 1]) {
     4,
     sidewalkMat,
   );
-  strip(
-    [
-      [s * (ROAD_HALF - 0.05), -0.03],
-      [s * (ROAD_HALF + 8), -0.75],
-    ],
-    urbanEnd,
-    urbanStart,
-    7,
-    dirtMat,
-  );
+  for (const [from, to] of shoulderRuns[s])
+    strip(
+      [
+        [s * (ROAD_HALF - 0.05), -0.03],
+        [s * (ROAD_HALF + 8), -0.75],
+      ],
+      from,
+      to,
+      7,
+      dirtMat,
+    );
 }
 /* malecón: muro de concreto con remate; loma: defensa metálica */
 const wallT = canvasTexture(512, 256, (g, w, h) => {

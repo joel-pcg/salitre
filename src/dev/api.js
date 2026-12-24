@@ -5,16 +5,7 @@ import { track } from '../config/tracks.js';
 import { cam, gl, scene } from '../render/renderer.js';
 import { size } from '../render/post.js';
 import { STEP, cornerSpeed, curvature, deltaS, trackAt, trackLength } from '../world/track.js';
-import {
-  CUT_HALF,
-  cutDistance,
-  cutPath,
-  mudPools,
-  projectCut,
-  roadAt,
-  roadFrame,
-  shortcut,
-} from '../world/shortcut.js';
+import { onCutRoad, cutPath, mudPools, projectCut, roadAt, roadFrame, shortcut } from '../world/shortcut.js';
 import { photos } from '../world/textures.js';
 import { solidBox, solidGrid } from '../world/solids.js';
 import { chunks } from '../world/instances.js';
@@ -111,7 +102,7 @@ window.SALITRE = {
         const x = a[i * 16 + 12],
           z = a[i * 16 + 14],
           r = hypot(a[i * 16], a[i * 16 + 1], a[i * 16 + 2]);
-        if (cutDistance(x, z) - r < CUT_HALF && !touches(x, z, r)) out.push([x | 0, z | 0, r]);
+        if (onCutRoad(x, z, r) && !touches(x, z, r)) out.push([x | 0, z | 0, r]);
       }
     }
     return out;

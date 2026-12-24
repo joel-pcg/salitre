@@ -51,9 +51,14 @@ Casi todo se ubica con dos números en vez de `x, z`:
 
 El jugador se simula en coordenadas del mundo. Los demás carros se simulan en `(s, d)` y pasan al mundo solo para chocar.
 
-## El atajo
+## Los atajos
 
-La Cañada es un segundo camino, definido en `world/shortcut.js`: puntos, bocas y barreras de troncos. `world/shortcutScene.js` lo dibuja.
+Cada pista puede tener un atajo, descrito en su ficha (`shortcut` en `config/tracks.js`): trazado, ancho, superficie y obstáculos. `world/shortcut.js` lo convierte en camino. El dibujo depende de `surface`:
+
+- `'tierra'`, La Cañada: `world/shortcutScene.js`. Con lluvia es lodo.
+- `'canal'`, en Los Ángeles: `world/canalScene.js`. Se entra saltando (`jump`), tiene taludes y puentes con pilares. Con lluvia corre agua por el centro (`flow`).
+
+Las piezas comunes están en `world/shortcutKit.js`.
 
 - **Todo sigue contando en `s` de la vía.** Cada punto del atajo sabe a qué metro de la vía equivale. Por eso las posiciones, las vueltas y el radar funcionan sin saber que existe.
 - **`cut` dice por dónde va cada quien.** Si `player.cut` o `a.cut` es verdadero, `d` se mide desde el centro del atajo. Para ubicar algo usa `roadAt(cut, s, d, out)` y para saber dirección, altura y ancho, `roadFrame`.
@@ -96,6 +101,6 @@ El código nació compacto y conserva nombres cortos en las variables locales y 
 
 ## Lo que sigue
 
-- **Atajo de Los Ángeles.** El canal de concreto, con pilares y agua cuando llueve.
-- **Más atajos.** `world/shortcut.js` describe uno solo. Para tener varios, `cut` debe pasar de sí o no a decir cuál.
+- **Ciudad propia para Los Ángeles.** Hoy usa los edificios y árboles de la isla.
+- **Más de un atajo por pista.** `world/shortcut.js` describe uno solo. Para tener varios, `cut` debe pasar de sí o no a decir cuál.
 - **Modelos glTF.** `cars/model.js` devuelve un objeto con el grupo, la pintura y las ruedas. Un cargador que devuelva lo mismo puede reemplazarlo carro por carro.

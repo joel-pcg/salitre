@@ -22,6 +22,8 @@ import {
   projectCut,
   sameRoad,
   shortcut,
+  stepCutAir,
+  surface,
 } from '../world/shortcut.js';
 import { stepHeight } from '../world/ramps.js';
 import { stepWreck } from './wrecks.js';
@@ -30,7 +32,7 @@ import { likesCut, rivalBrain, rivalHit } from '../ai/rivals.js';
 import { agentRamps, agentSolids, agentWalls } from './collisions.js';
 
 /* en el lodo todos levantan el pie: fracción del ritmo en seco */
-export const MUD_PACE = 0.88;
+export const MUD_PACE = surface == 'canal' ? 0.94 : 0.88;
 /* ---------- Rivales por el atajo ---------- */
 /* lado libre según la próxima barrera de troncos */
 export function cutLane(s) {
@@ -90,7 +92,9 @@ export function stepAgent(a, dt) {
     stepWreck(a, dt);
     return;
   }
-  if (!a.cut) {
+  if (a.cut) stepCutAir(a, floor(cutIndex(a.s)), cutAt(a.s, 0, spot).y, a.v, dt);
+  else {
+    a.cutY = null;
     const e = stepHeight(a, a.s, a.d, a.v, dt);
     if (e == 2) game.shake = max(game.shake, abs(deltaS(a.s - player.s)) < 20 ? 0.2 : 0);
   }

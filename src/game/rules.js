@@ -3,7 +3,7 @@ import { $, PI, abs, atan2, cos, floor, fmt, max, min, randRange, rnd, store } f
 import { recordKey } from '../config/tracks.js';
 import { scene } from '../render/renderer.js';
 import { deltaS, trackLength, wrapS } from '../world/track.js';
-import { roadFrame, sameRoad, shortcut } from '../world/shortcut.js';
+import { cutName, roadFrame, sameRoad, shortcut, surface } from '../world/shortcut.js';
 import { beep } from '../audio/audio.js';
 import { shot } from '../physics/wrecks.js';
 import { isWet, player, settings } from './state.js';
@@ -18,6 +18,10 @@ import { bot, botSay, setAutopilot } from '../ai/autopilot.js';
 
 /* ---------- Reglas ---------- */
 /* el atajo paga si lo cruzas sin tumbar troncos ni besar la pared */
+const CUT_TEXT =
+  surface == 'canal'
+    ? { wet: '¡El canal viene crecido!', won: 'Domaste el canal +' }
+    : { wet: '¡La Cañada! Hay lodo', won: 'Dominaste el lodo +' };
 let cutProps = 0,
   wasCut = false;
 function shortcutRules() {
@@ -26,14 +30,14 @@ function shortcutRules() {
   if (wasCut) {
     player.cutHit = false;
     cutProps = stats.pr || 0;
-    popup(isWet() ? '¡La Cañada! Hay lodo' : '¡La Cañada!', 1.6);
+    popup(isWet() ? CUT_TEXT.wet : '¡' + cutName + '!', 1.6);
   } else if (player.s > (shortcut.s0 + shortcut.s1) / 2) {
     if (player.cutHit || (stats.pr || 0) > cutProps) return;
     /* en el lodo cuesta más, y paga más */
     const prize = isWet() ? 30 : 18;
     cleanNitro(prize);
     game.score += isWet() ? 500 : 250;
-    popup((isWet() ? 'Dominaste el lodo +' : 'Atajo limpio +') + prize + '% nitro', 1.8);
+    popup((isWet() ? CUT_TEXT.won : 'Atajo limpio +') + prize + '% nitro', 1.8);
   }
 }
 export function rules(dt) {

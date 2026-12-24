@@ -2,7 +2,16 @@ import { game } from '../core/game.js';
 import { abs, clamp, cos, hypot, lerp, max, min, randRange, rnd, sign, sin, vec3 } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
 import { deltaS, tanX, tanZ, trackAt, trackPoints, wrapS } from '../world/track.js';
-import { CUT_HALF, inMouth, projectCut, roadAt, roadFrame, sameRoad, shortcut } from '../world/shortcut.js';
+import {
+  cutIndex,
+  cutPath,
+  inMouth,
+  projectCut,
+  roadAt,
+  roadFrame,
+  sameRoad,
+  shortcut,
+} from '../world/shortcut.js';
 import { monotoneCurve } from '../cars/model.js';
 import { puff } from '../fx/particles.js';
 import { thump } from '../audio/audio.js';
@@ -43,7 +52,7 @@ export const WALL = ROAD_HALF + 0.1,
   bodyTmpB = makeBody(),
   atC = {};
 /* del centro al muro, según el camino en que va cada uno */
-const halfWidth = (a) => (a.cut ? CUT_HALF : WALL);
+const halfWidth = (a) => (a.cut ? cutPath.half[Math.round(cutIndex(a.s))] : WALL);
 export function shapeOf(c) {
   if (c.hb) return c.hb;
   const S = c.S,
@@ -653,7 +662,7 @@ export function mouthWalls() {
       dm = (x - road.x) * -rz + (z - road.z) * rx,
       pm = joined ? abs(dm) - WALL : 99;
     projectCut(x, z, player.ci, cornerAt, 4);
-    const pc = cornerAt.end ? 99 : abs(cornerAt.d) - CUT_HALF,
+    const pc = cornerAt.end ? 99 : abs(cornerAt.d) - cutPath.half[cornerAt.ci],
       p = min(pm, pc);
     if (p <= worst) continue;
     worst = p;

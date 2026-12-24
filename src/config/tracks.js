@@ -80,6 +80,14 @@ const isla = {
   ],
   map: { x: 10, z: 35, scale: 0.182 },
   shortcut: {
+    name: 'La Cañada',
+    surface: 'tierra',
+    half: 4.7,
+    /* velocidad que aguanta el camino y agarre en las curvas, para rivales y piloto */
+    top: 65,
+    grip: 32,
+    /* el terreno baja hasta `carve[0]` metros de la pared y vuelve a lo suyo en `carve[1]` */
+    carve: [8, 35.3, 0.7],
     /* `road` va en metros de la vía y metros al lado; el resto, en coordenadas del mundo */
     points: [
       { road: [1560, -3.6] },
@@ -138,7 +146,8 @@ const la = {
     [-740, 9, 390],
     [-560, 11, 460],
   ],
-  leavesCity: (p) => p.x >= 640,
+  /* termina justo antes de la boca del canal */
+  leavesCity: (p) => p.x >= 398,
   outsideCity: (p) => p.x <= -600,
   /* ciudad plana al sur, lomas secas al norte, mar al oeste y sierra que cierra el valle */
   terrain(x, z, { r, y }, fbm2) {
@@ -163,7 +172,7 @@ const la = {
     tall: 150,
     /* franja reservada para el canal */
     keepOut: () => false,
-    skip: (x, z) => x > 470 && x < 770 && z < 440,
+    skip: (x, z) => x > 440 && x < 900 && z < 470,
   },
   tunnel: null,
   lampless: null,
@@ -181,7 +190,63 @@ const la = {
     ['Muelle', 'La Boya, 1 km', 4060, '#6fe3d6', '#14303a'],
   ],
   map: { x: -40, z: 55, scale: 0.152 },
-  shortcut: null,
+  shortcut: {
+    name: 'El canal',
+    surface: 'canal',
+    steps: 340,
+    /* angosto en las bocas, ancho adentro */
+    half: [
+      [0, 5.4],
+      [80, 5.6],
+      [130, 9.6],
+      [960, 9.6],
+      [1050, 5.6],
+    ],
+    banks: [
+      [84, 0],
+      [130, 1],
+      [940, 1],
+      [1020, 0],
+    ],
+    /* metros por debajo del nivel de la calle: se cae de golpe y se sale de a poco */
+    depth: [
+      [0, 0],
+      [82, 0],
+      [95, 4.8],
+      [760, 5.4],
+      [1050, 0],
+    ],
+    jump: 82,
+    top: 74,
+    grip: 33,
+    verge: 9,
+    carve: [7, 30, 1],
+    points: [
+      { road: [752, -4] },
+      { road: [782, -6] },
+      { road: [812, -11.4] },
+      { road: [856, -25] },
+      { road: [920, -42] },
+      { road: [1000, -55] },
+      { road: [1130, -62] },
+      { road: [1300, -64] },
+      { road: [1500, -64] },
+      { road: [1680, -60] },
+      { road: [1800, -48] },
+      { road: [1880, -32] },
+      { road: [1935, -18] },
+      { road: [1975, -10] },
+      { road: [2010, -6] },
+      { road: [2040, -4] },
+    ],
+    /* cada puente deja un lado bueno (`lane`) y otro que se paga caro */
+    bridges: [
+      { s: 1096, piers: [-3.4, 6.2], lane: 1.6 },
+      { s: 1376, piers: [0], lane: -4.4 },
+      { s: 1640, piers: [-6.2, 2.4], lane: -1.8 },
+    ],
+    flow: 3.4,
+  },
   /* tarde de esmog: durazno abajo, lila arriba */
   light: {
     tarde: {

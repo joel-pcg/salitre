@@ -24,7 +24,7 @@ import { cam, scene } from '../render/renderer.js';
 import { H, W } from '../render/post.js';
 import { STEP, atA, deltaS, trackPoints, wrapIndex, wrapS } from '../world/track.js';
 import { matrix4 } from '../world/geometry.js';
-import { projectCut, roadAt, roadFrame } from '../world/shortcut.js';
+import { cutFloor, projectCut, roadAt, roadFrame } from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { audioCtx, beep, synth, thump } from '../audio/audio.js';
 import { player } from '../game/state.js';
@@ -603,7 +603,8 @@ export function crashCamera(dt) {
     lat = cd - d,
     x = p.x + tx * f + nx * lat,
     z = p.z + tz * f + nz * lat,
-    y = fy + fs * f + (hit ? 1.5 + max(0, p.y - fy - 1) * 0.35 : 0.75);
+    floor0 = (hit ? s.a.cut : player.cut) ? cutFloor(x, z) : null,
+    y = (floor0 ?? fy + fs * f) + (hit ? 1.5 + max(0, p.y - fy - 1) * 0.35 : 0.75);
   if (s.cut) {
     camPos.set(x, y, z);
     s.cut = false;
@@ -620,7 +621,8 @@ export function crashCamera(dt) {
   player.car.g.visible = true;
 }
 export function land() {
-  const m = deltaS(player.s - player.js),
+  /* en el atajo un metro de `s` no es un metro de camino: se mide el salto por el aire */
+  const m = player.cut ? hypot(player.x - player.jx, player.z - player.jz) : deltaS(player.s - player.js),
     v = min(1, abs(player.vy) * 0.09);
   player.vy = 0;
   game.shake = max(game.shake, v);

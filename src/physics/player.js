@@ -18,14 +18,19 @@ import {
 import { outputPass } from '../render/post.js';
 import { STEP, atA, deltaS, tanX, tanZ, trackAt, trackPoints, wrapIndex, wrapS } from '../world/track.js';
 import {
-  CUT_HALF,
   cutAt,
   cutIndex,
+  cutLift,
+  cutPath,
+  cutTilt,
+  flowDepth,
   inMouth,
   mudDepth,
   projectCut,
   roadFrame,
   shortcut,
+  stepCutAir,
+  surface,
 } from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { RAMP_HEIGHT, RAMP_LEN, stepHeight } from '../world/ramps.js';
@@ -39,6 +44,7 @@ import { WALL, mouthWalls, playerRamps, playerWalls } from './collisions.js';
 /* ---------- Física del jugador ---------- */
 export const sparkColor = [4, 1.7, 0.5];
 export const mudColor = [0.075, 0.052, 0.036];
+export const waterColor = [0.5, 0.56, 0.6];
 export function sparks(x, y, z, n) {
   for (let i = 0; i < n; i++)
     puff(
@@ -72,7 +78,7 @@ export function addDent(c, x, y, z, d) {
   D[k].set(x, y, z, min(0.27, d));
 }
 /* entrar a un charco: lodo por los aires y un golpe sordo */
-function splashMud(k) {
+function splashMud(k, color = mudColor) {
   thump(170, 0.3 + 0.5 * k, 0.35);
   game.shake = max(game.shake, 0.35 * k);
   for (let i = 0; i < 26; i++) {
@@ -87,8 +93,8 @@ function splashMud(k) {
       randRange(0.5, 1),
       randRange(0.12, 0.34),
       0.25,
-      mudColor,
-      0.92,
+      color,
+      color === mudColor ? 0.92 : 0.5,
       'mud',
     );
   }
@@ -113,7 +119,7 @@ function followCut() {
   if (player.cut && !cutHere.end && !inMouth(i, 6)) return true;
   const d = (player.x - trackPoints[i].x) * -tanZ[i] + (player.z - trackPoints[i].z) * tanX[i],
     offRoad = abs(d) - WALL,
-    offCut = cutHere.end ? 99 : abs(cutHere.d) - CUT_HALF;
+    offCut = cutHere.end ? 99 : abs(cutHere.d) - cutPath.half[cutHere.ci];
   if (player.cut ? offRoad < offCut - 0.4 || d > -WALL + 1.6 : offRoad < offCut + 0.8 || d > -WALL + 0.8) {
     if (player.cut) player.i = i;
     player.cut = false;
@@ -121,7 +127,9 @@ function followCut() {
   return player.cut;
 }
 /* tierra bajo las gomas: fuera del asfalto se agarra menos y se corre menos */
-export const onDirt = () => !!player.cut && !player.air;
+export const onDirt = () => !!player.cut && !player.air && surface == 'tierra';
+/* concreto del canal: casi como la vía, salvo por el agua del centro cuando llueve */
+const onConcrete = () => !!player.cut && !player.air && surface == 'canal';
 /* con lluvia es lodo: patina, no acelera, no frena, y los charcos lo empeoran todo */
 export const inMud = () => onDirt() && isWet();
 /* el lodo tira del carro para un lado y para el otro. Depende del lugar y no del azar: se puede aprender */
@@ -160,7 +168,13 @@ export function stepPlayer(I, dt) {
   const dirt = onDirt(),
     mud = inMud(),
     pool = mud ? mudDepth(player.x, player.z) : 0,
-    vm = c.vmax * (player.boost ? 1.24 : 1) * (player.draft ? 1.05 : 1) * (mud ? 0.86 : dirt ? 0.93 : 1),
+    concrete = onConcrete(),
+    flow = concrete && isWet() ? flowDepth(player.d) : 0,
+    vm =
+      c.vmax *
+      (player.boost ? 1.24 : 1) *
+      (player.draft ? 1.05 : 1) *
+      (mud ? 0.86 : dirt ? 0.93 : concrete ? 0.96 : 1),
     ac = (c.acc + (player.boost ? 17 : 0)) * (mud ? 0.8 - 0.3 * pool : 1);
   if (I.g) vf += ac * I.g * (1 - (max(vf, 0) / vm) ** 2) * dt * (player.drift ? 0.85 : 1);
   else vf -= vf * 0.22 * dt;
@@ -180,7 +194,9 @@ export function stepPlayer(I, dt) {
   if (I.h && !player.drift) vf -= min(abs(vf), 18 * dt) * sign(vf);
   if (I.g || abs(vf) > 1.4) vf -= 9.8 * 0.5 * roadFrame(player.cut, player.i, player.ci).slope * dt;
   if (pool > 0) vf *= exp(-0.75 * pool * dt);
-  const gk = player.drift ? (mud ? 1.3 : 1.75) : (mud ? 2.7 - 1.3 * pool : dirt ? 5 : 9) * c.grip,
+  if (flow > 0) vf *= exp(-0.1 * flow * dt);
+  const hold = concrete ? (isWet() ? 7 - 4.4 * flow : 8.2) : mud ? 2.7 - 1.3 * pool : dirt ? 5 : 9,
+    gk = player.drift ? (mud || flow > 0.5 ? 1.3 : 1.75) : hold * c.grip,
     nl = vl * exp(-gk * dt);
   vf += (abs(vl) - abs(nl)) * (player.drift ? 0.72 : 0.35) * sign(vf || 1);
   vl = nl;
@@ -195,7 +211,17 @@ export function stepPlayer(I, dt) {
   if (mud && abs(vf) > 8) player.wr += mudPull(player.s) * (0.55 + 1.5 * pool) * min(1, abs(vf) / 45) * dt;
   if (pool > 0.3 && !(player.pool > 0.3) && abs(vf) > 8) splashMud(min(1, abs(vf) / 45));
   player.pool = pool;
+  if (flow > 0 && abs(vf) > 8) player.wr += mudPull(player.s) * 0.5 * flow * min(1, abs(vf) / 45) * dt;
+  if (flow > 0.5 && !(player.flow > 0.5) && abs(vf) > 12) splashMud(min(1, abs(vf) / 60), waterColor);
+  player.flow = flow;
   player.h += player.wr * dt;
+  if (concrete && cutPath.bank[player.ci]) {
+    /* el talud siempre te está devolviendo al centro */
+    const g = -cutTilt(player.ci, player.d) * 7 * dt,
+      f = roadFrame(true, 0, player.ci);
+    player.vx += -f.tz * g;
+    player.vz += f.tx * g;
+  }
   player.x += player.vx * dt;
   player.z += player.vz * dt;
   const cut = followCut();
@@ -219,13 +245,18 @@ export function stepPlayer(I, dt) {
     nz = sin(o.h);
   player.d = (player.x - o.x) * nx + (player.z - o.z) * nz;
   {
-    const e = cut ? 0 : stepHeight(player, ns, player.d, vf, dt);
+    const e = cut ? stepCutAir(player, player.ci, o.y, vf, dt) : stepHeight(player, ns, player.d, vf, dt);
+    if (!cut) player.cutY = null;
     if (e == 1) {
       player.js = ns;
+      player.jx = player.x;
+      player.jz = player.z;
       if (vf > 27) startShot('salto');
     } else if (e == 2) land();
   }
-  player.y = o.y + (player.hy || 0);
+  const tilt = cut && !player.air ? cutTilt(player.ci, player.d) : 0;
+  player.tilt = (player.tilt || 0) + (tilt - (player.tilt || 0)) * min(1, dt * 10);
+  player.y = o.y + (player.hy || 0) + (cut && !player.air ? cutLift(player.ci, player.d) : 0);
   player.car.sh.visible = !player.air;
   {
     const q = player.air

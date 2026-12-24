@@ -15,13 +15,24 @@ import { STEP, TRACK_N, slopes, tanX, tanZ, terrainCuts, trackAt, trackPoints, w
  *
  * `d` conserva su sentido: metros hacia el lado, desde el centro del camino en que vas.
  */
-export const CUT_HALF = 4.7; // del centro a la pared de tierra
 const onRoad = (s, d) => {
   const o = trackAt(s, d, {});
   return vec3(o.x, 0, o.z);
 };
 const def = track.shortcut;
 export const hasCut = !!def;
+/** 'tierra' (se vuelve lodo cuando llueve) o 'canal' (concreto con taludes, y agua por el centro). */
+export const surface = def?.surface;
+export const cutName = def?.name;
+/* interpola una lista `[[metros, valor], ...]` con entradas y salidas suaves */
+const keyed = (l, m) => {
+  if (typeof l == 'number') return l;
+  let i = 0;
+  while (i < l.length - 1 && l[i + 1][0] <= m) i++;
+  const a = l[i],
+    b = l[i + 1];
+  return b && m > a[0] ? lerp(a[1], b[1], smooth(a[0], b[0], m)) : a[1];
+};
 const curve =
   def &&
   new THREE.CatmullRomCurve3(
@@ -30,7 +41,7 @@ const curve =
     'centripetal',
   );
 if (def) curve.arcLengthDivisions = 1200;
-const N = def ? 160 : 0,
+const N = def ? def.steps || 160 : 0,
   raw = def ? curve.getSpacedPoints(N) : [];
 export const cutLength = def ? curve.getLength() : 0,
   CUT_STEP = def ? cutLength / N : 1;
@@ -48,6 +59,9 @@ export const cutPath = {
   speed: [],
   s: [],
   dm: [],
+  half: [], // del centro a la pared
+  sunk: [], // metros por debajo del nivel de la calle
+  bank: [], // cuánto talud hay: 0 en las bocas, 1 adentro
 };
 if (def) {
   const P = cutPath,
@@ -96,11 +110,17 @@ if (def) {
       (t3 - t2) * w * mb;
   }
   for (let i = 0; i <= N; i++) {
+    P.half[i] = keyed(def.half, i * CUT_STEP);
+    P.bank[i] = def.banks ? keyed(def.banks, i * CUT_STEP) : 0;
+    P.sunk[i] = def.depth ? keyed(def.depth, i * CUT_STEP) : 0;
+    P.y[i] -= P.sunk[i];
+  }
+  for (let i = 0; i <= N; i++) {
     P.slope[i] = (at(P.y, i + 1) - at(P.y, i - 1)) / ((min(N, i + 1) - max(0, i - 1)) * CUT_STEP);
     const j = clamp(i + 2, 0, N),
       k = clamp(i - 2, 0, N);
     P.curvature[i] = wrapA(atan2(P.tx[j], P.tz[j]) - atan2(P.tx[k], P.tz[k])) / ((j - k) * CUT_STEP);
-    P.speed[i] = min(65, sqrt(32 / max(abs(P.curvature[i]), 0.001)));
+    P.speed[i] = min(def.top, sqrt(def.grip / max(abs(P.curvature[i]), 0.001)));
   }
   for (let i = N - 1; i >= 0; i--)
     P.speed[i] = min(P.speed[i], sqrt(P.speed[i + 1] ** 2 + 2 * 20 * CUT_STEP));
@@ -122,6 +142,17 @@ export function cutIndex(s) {
   return a + (s - cutPath.s[a]) / (cutPath.s[b] - cutPath.s[a]);
 }
 const at = (l, i, j, f) => lerp(l[i], l[j], f);
+/* el talud empieza a subir a esta distancia de la pared */
+const BANK_WIDTH = 3.2,
+  BANK_RISE = 0.42;
+/** Lo que sube el talud a `d` metros del centro. */
+export const cutLift = (ci, d) =>
+  cutPath.bank[ci] ? max(0, abs(d) - cutPath.half[ci] + BANK_WIDTH) * BANK_RISE * cutPath.bank[ci] : 0;
+/** Inclinación del talud bajo el carro, con signo: positiva si sube hacia la derecha. */
+export const cutTilt = (ci, d) =>
+  cutPath.bank[ci] && abs(d) > cutPath.half[ci] - BANK_WIDTH
+    ? (d > 0 ? 1 : -1) * BANK_RISE * cutPath.bank[ci]
+    : 0;
 /** Igual que `trackAt`, pero sobre el atajo. */
 export function cutAt(s, d, o) {
   const P = cutPath,
@@ -132,7 +163,7 @@ export function cutAt(s, d, o) {
     tz = at(P.tz, i, i + 1, f);
   o.x = at(P.x, i, i + 1, f) - tz * d;
   o.z = at(P.z, i, i + 1, f) + tx * d;
-  o.y = at(P.y, i, i + 1, f);
+  o.y = at(P.y, i, i + 1, f) + cutLift(i, d);
   o.h = atan2(tx, tz);
   o.sl = at(P.slope, i, i + 1, f);
   o.i = wrapIndex(floor(s / STEP));
@@ -186,7 +217,7 @@ export function roadFrame(cut, i, ci) {
     o.tz = tanZ[i];
     o.slope = slopes[i];
   }
-  o.half = cut ? CUT_HALF : ROAD_HALF + 0.1;
+  o.half = cut ? P.half[ci] : ROAD_HALF + 0.1;
   return o;
 }
 export const sameRoad = (a, b) => !a.cut == !b.cut;
@@ -218,13 +249,20 @@ export function cutDistance(x, z) {
   projectAnywhere(x, z);
   return probe.end ? probe.r : abs(probe.d);
 }
+/** ¿Cae dentro del camino, con `margin` metros de más? */
+export const onCutRoad = (x, z, margin) => {
+  const d = cutDistance(x, z);
+  return d < Infinity && d < cutPath.half[probe.ci] + margin;
+};
+/** ¿Estorba el camino? Lo usan las plantas y los postes para no nacer en el medio. */
+export const blocksCut = (x, z, margin) => onCutRoad(x, z, margin + (def?.verge || 0));
 /** Tramos de la vía `[desde, hasta]`, en índices, sin muro del lado izquierdo. */
 export const mouths = [];
 if (def) {
   let a = -1;
   for (let i = floor(shortcut.s0 / STEP) - 4; i < shortcut.s1 / STEP + 4; i++) {
     const o = trackAt(i * STEP, -ROAD_HALF - 0.4, {}),
-      open = cutDistance(o.x, o.z) < CUT_HALF + 0.3;
+      open = onCutRoad(o.x, o.z, 0.3);
     if (open && a < 0) a = i;
     if (!open && a >= 0) {
       mouths.push([a, i]);
@@ -242,7 +280,9 @@ export const noses = mouths.map(([a, b], i) => {
 
 /* ---------- Barreras de troncos ---------- */
 /* `lane` es el lado libre a la altura de cada barrera: lo usan los rivales y el piloto automático */
-export const cutGates = def?.gates || [];
+export const cutGates = def?.gates || def?.bridges || [];
+/** Puentes que cruzan el canal: `piers` son sus pilares, en metros desde el centro. */
+export const bridges = def?.bridges || [];
 
 /* ---------- Lodo ---------- */
 /* charcos que se forman cuando llueve: `d` hacia el lado y `r` de radio, en metros. Siempre queda
@@ -260,6 +300,9 @@ export function mudDepth(x, z) {
   return k;
 }
 
+/** Con lluvia, el agua corre por el centro del canal: 1 en medio, 0 en las orillas. */
+export const flowDepth = (d) => (def?.flow ? smooth(def.flow * 1.25, def.flow * 0.8, abs(d)) : 0);
+
 /* ---------- La loma se abre ---------- */
 /* el terreno baja hasta el camino y sube como cañón; donde está la vía, manda la vía */
 if (def)
@@ -267,14 +310,44 @@ if (def)
     if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) return y;
     projectAnywhere(x, z);
     const r = probe.r;
-    if (r > 40) return y;
-    return lerp(min(y, probe.y - 0.7), y, smooth(CUT_HALF + 8, 40, r) ** 1.35);
+    const h = cutPath.half[probe.ci],
+      [a, b, drop] = def.carve;
+    if (r > h + b) return y;
+    return lerp(min(y, probe.y - drop), y, smooth(h + a, h + b, r) ** 1.35);
   });
 /** Altura del piso si el punto cae en el camino de tierra; si no, `null`. */
 export function cutFloor(x, z) {
   if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) return null;
   projectAnywhere(x, z);
-  return !probe.end && abs(probe.d) < CUT_HALF + 0.4 ? probe.y : null;
+  return !probe.end && abs(probe.d) < cutPath.half[probe.ci] + 0.4
+    ? probe.y + cutLift(probe.ci, probe.d)
+    : null;
 }
-/** ¿Estorba el camino? Lo usan las plantas y los postes para no nacer en el medio. */
-export const blocksCut = (x, z, margin) => cutDistance(x, z) < CUT_HALF + margin;
+
+/* ---------- El salto de entrada ---------- */
+const LIP = def?.jump ? Math.round(def.jump / CUT_STEP) : 0;
+/**
+ * Altura de un carro dentro del atajo cuando el piso se le va de abajo. Guarda en `o` su altura
+ * sobre el camino (`hy`). Devuelve 1 al despegar y 2 al caer, como `stepHeight` en las rampas.
+ */
+export function stepCutAir(o, ci, y, v, dt) {
+  const drop = (o.cutY ?? y) - y;
+  let r = 0;
+  if (o.air) {
+    o.vy -= 12.5 * dt;
+    o.hy += o.vy * dt + drop;
+    if (o.hy <= 0) {
+      o.hy = 0;
+      o.air = false;
+      r = 2;
+    }
+  } else if (LIP && o.cutAt < LIP && ci >= LIP && v > 17) {
+    o.air = true;
+    o.vy = 1.2 + v * 0.03;
+    o.hy = max(0.01, drop);
+    r = 1;
+  }
+  o.cutY = y;
+  o.cutAt = ci;
+  return r;
+}

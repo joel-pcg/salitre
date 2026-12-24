@@ -31,6 +31,7 @@ import './audio/audio.js';
 // Rampas, vuelcos y estado del jugador
 import './world/ramps.js';
 import './world/shortcutScene.js';
+import './world/canalScene.js';
 import './physics/wrecks.js';
 import './game/state.js';
 

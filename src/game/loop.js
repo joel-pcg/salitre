@@ -20,7 +20,7 @@ import { AMBIENCES } from '../config/data.js';
 import { cam, hemi, sea, seaUniforms, sky, sun, sunDir } from '../render/renderer.js';
 import { H, outputPass, size } from '../render/post.js';
 import { atA, deltaS } from '../world/track.js';
-import { roadAt, roadFrame } from '../world/shortcut.js';
+import { cutTilt, flowDepth, roadAt, roadFrame, surface } from '../world/shortcut.js';
 import { rainTimeUniform, terrainUniforms } from '../world/ground.js';
 import { chunks } from '../world/instances.js';
 import { windUniform } from '../world/vegetation.js';
@@ -40,7 +40,7 @@ import { intro } from './intro.js';
 import { recordReplay, startReplay, stepReplay } from './replay.js';
 import { agentHeading, collideAgents, collidePlayer } from '../physics/collisions.js';
 import { stepProps, stepWorld } from '../physics/world.js';
-import { inMud, mudColor, onDirt, stepPlayer } from '../physics/player.js';
+import { inMud, mudColor, onDirt, stepPlayer, waterColor } from '../physics/player.js';
 import { stepAgent } from '../physics/agents.js';
 import { rules } from './rules.js';
 import { stepCutscene } from '../story/story.js';
@@ -188,6 +188,7 @@ export function visuals(dt) {
     player.sl || 0,
     player.roll,
     player.pitch,
+    player.tilt,
   );
   spinWheels(
     player.car,
@@ -221,6 +222,7 @@ export function visuals(dt) {
         o.sl + (a.air ? clamp((a.vy || 0) / max(a.v, 20), -0.16, 0.16) : h > 0 ? RAMP_HEIGHT / RAMP_LEN : 0),
         0,
         0,
+        a.cut && !a.air ? cutTilt(o.ci, a.d) : 0,
       );
       spinWheels(a.car, a.v, 0, dt * game.timeScale);
     }
@@ -271,8 +273,32 @@ export function visuals(dt) {
         );
     } else skidLast[w] = null;
   }
+  /* agua del canal: dos alas a los lados de cada carro que la cruza */
+  if (!game.paused && surface == 'canal' && isWet())
+    for (const c of [player, ...game.agents]) {
+      const v = c.vf ?? c.v;
+      if (!c.cut || c.air || c.w || v < 9 || flowDepth(c.d) < 0.3 || abs(deltaS(c.s - player.s)) > 150)
+        continue;
+      const p = c.car.g.position,
+        h = c.car.g.rotation.y;
+      for (const w of [-1, 1])
+        puff(
+          p.x + cos(h) * w * 0.9,
+          p.y + 0.15,
+          p.z - sin(h) * w * 0.9,
+          cos(h) * w * randRange(3, 7) + sin(h) * v * 0.45,
+          randRange(1.5, 4.5),
+          -sin(h) * w * randRange(3, 7) + cos(h) * v * 0.45,
+          randRange(0.3, 0.55),
+          0.16,
+          1.1,
+          waterColor,
+          0.24,
+          'mud',
+        );
+    }
   /* polvo de La Cañada: lo levanta cualquiera que vaya por la tierra */
-  if (!game.paused)
+  if (!game.paused && surface == 'tierra')
     for (const c of [player, ...game.agents]) {
       const v = c.vf ?? c.v;
       if (!c.cut || c.air || c.w || v < 7 || abs(deltaS(c.s - player.s)) > 150) continue;

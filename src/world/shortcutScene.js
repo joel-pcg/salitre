@@ -1,82 +1,21 @@
 import * as THREE from 'three';
 import { PI, abs, cos, floor, max, sin, smooth } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
-import { NOISE, scene } from '../render/renderer.js';
-import { STEP, ground, slopes, tanX, tanZ, trackAt, trackPoints } from './track.js';
-import {
-  CUT_HALF,
-  CUT_STEP,
-  cutAt,
-  cutGates,
-  cutPath,
-  hasCut,
-  mudPools,
-  noses,
-  shortcut,
-} from './shortcut.js';
+import { NOISE } from '../render/renderer.js';
+import { STEP, ground, trackAt } from './track.js';
+import { CUT_STEP, cutAt, cutGates, cutPath, mudPools, noses, shortcut, surface } from './shortcut.js';
 import { canvasTexture, photoMaterial, photos } from './textures.js';
-import { box, cyl, matrix4, merge, vertexColorMat } from './geometry.js';
+import { cyl, matrix4, merge, vertexColorMat } from './geometry.js';
 import { solidPost } from './solids.js';
 import { instancedChunks } from './instances.js';
-import { props } from './ramps.js';
+import { addProp, fromRoad, makeRand, nearRoad, ribbon, sign } from './shortcutKit.js';
 
 /* ---------- La Cañada: camino de tierra, taludes, troncos y letrero ---------- */
 function buildCanada() {
   /* azar propio, para que sumar cosas aquí no mueva el resto de la isla */
-  let seed = 4127;
-  const rand = (a = 0, b = 1) => {
-    seed = (seed * 16807) % 2147483647;
-    return a + (seed / 2147483647) * (b - a);
-  };
+  const rand = makeRand(4127);
   const P = cutPath,
-    /* lado `r` y altura `y` de la vía más cercana, con el mismo cálculo que usa la física */
-    nearRoad = (x, z) => {
-      let b = 1e12,
-        k = 0;
-      for (let i = 455; i < 645; i++) {
-        const d = (trackPoints[i].x - x) ** 2 + (trackPoints[i].z - z) ** 2;
-        if (d < b) {
-          b = d;
-          k = i;
-        }
-      }
-      const q = trackPoints[k];
-      return {
-        r: abs((x - q.x) * -tanZ[k] + (z - q.z) * tanX[k]),
-        y: q.y + slopes[k] * ((x - q.x) * tanX[k] + (z - q.z) * tanZ[k]),
-      };
-    },
-    fromRoad = (x, z) => nearRoad(x, z).r;
-  /** Extruye columnas `[d, altura]` a lo largo del atajo; `shape(i, j)` puede moverlas o quitarlas. */
-  function ribbon(cols, mat, vScale, shape, from = 0) {
-    const m = cols.length,
-      p = [],
-      u = [],
-      keep = [],
-      ix = [];
-    for (let i = 0; i < P.n; i++)
-      for (let j = 0; j < m; j++) {
-        const q = shape(i, j, cols[j]);
-        p.push(P.x[i] - P.tz[i] * q[0], P.y[i] + q[1], P.z[i] + P.tx[i] * q[0]);
-        u.push(j / (m - 1), ((i - from) * CUT_STEP) / vScale);
-        keep.push(q[2] !== false);
-      }
-    for (let i = 0; i < P.n - 1; i++)
-      for (let j = 0; j < m - 1; j++) {
-        const q = i * m + j;
-        if (!keep[q] || !keep[q + 1] || !keep[q + m] || !keep[q + m + 1]) continue;
-        ix.push(q, q + 1, q + m, q + 1, q + m + 1, q + m);
-      }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
-    g.setIndex(ix);
-    g.computeVertexNormals();
-    const o = new THREE.Mesh(g, mat);
-    o.receiveShadow = true;
-    scene.add(o);
-    return o;
-  }
+    CUT_HALF = P.half[0];
   /* tierra con dos huellas de goma, piedritas y yerba en el lomo */
   const dirtMap = canvasTexture(1024, 1024, (g, w, h) => {
     g.fillStyle = '#bb8c62';
@@ -271,30 +210,6 @@ function buildCanada() {
       },
     ).castShadow = true;
   }
-  /** Objeto suelto: choca, frena según `slow` y sale volando según `up`. `len` es medio largo si está acostado. */
-  function addProp(k, list, o, d, s, q) {
-    const a = o.h + q.turn,
-      e = { m: q.m || matrix4(o.x, o.y + 0.01, o.z, 0, a), h: q.h, onCut: true },
-      p = {
-        k,
-        e,
-        s,
-        d,
-        a,
-        x: o.x,
-        y: o.y,
-        z: o.z,
-        r: q.r,
-        len: q.len,
-        h2: q.h2,
-        m: q.slow,
-        up: q.up,
-        b: null,
-      };
-    e.prop = p;
-    list.push(e);
-    props.push(p);
-  }
   /* piedras sueltas al pie de los taludes */
   {
     const list = [],
@@ -450,89 +365,35 @@ function buildCanada() {
         g.lineTo(x0 + x * k, y0 + y * k);
       g.fill();
     };
-    const sign = (s, d, w, h, y, turn, px, draw) => {
-      const o = trackAt(s, d, {}),
-        g = new THREE.Group(),
-        f = new THREE.Mesh(
-          new THREE.PlaneGeometry(w, h),
-          new THREE.MeshStandardMaterial({
-            roughness: 0.85,
-            map: canvasTexture(
-              px[0],
-              px[1],
-              (c, a, b) => {
-                planks(c, a, b);
-                draw(c);
-              },
-              false,
-            ),
-          }),
-        ),
-        q = w * 0.38,
-        b = new THREE.Mesh(
-          merge([
-            box(w + 0.2, h + 0.2, 0.14, 0, y, -0.1, '#5f3f24'),
-            cyl(0.14, 0.17, y + h / 2 + 1.4, -q, (y + h / 2) / 2 - 0.6, -0.24, '#6e4b2e'),
-            cyl(0.14, 0.17, y + h / 2 + 1.4, q, (y + h / 2) / 2 - 0.6, -0.24, '#6e4b2e'),
-          ]),
-          vertexColorMat,
-        );
-      f.position.y = y;
-      g.add(f, b);
-      g.position.set(o.x, o.y, o.z);
-      g.rotation.y = o.h + PI + turn;
-      g.traverse((m) => (m.castShadow = true));
-      scene.add(g);
-      g.updateMatrix();
-      /* los dos postes son un solo letrero: si le das a uno, se cae completo */
-      const e = {
-        m: g.matrix.clone(),
-        ref: [
-          {
-            i: 0,
-            o: {
-              setMatrixAt: (_, m) => {
-                g.matrixAutoUpdate = false;
-                g.matrix.copy(m);
-                g.matrixWorldNeedsUpdate = true;
-              },
-              instanceMatrix: {},
-            },
-          },
-        ],
-      };
-      for (const x of [-q, q])
-        e.col = solidPost(
-          'letrero',
-          o.x + cos(g.rotation.y) * x,
-          o.z - sin(g.rotation.y) * x,
-          0.18,
-          o.y - 1,
-          o.y + y + h / 2,
-          e,
-        );
-    };
     /* aviso con tiempo de decidir, y el nombre en la misma punta */
-    sign(shortcut.s0 - 78, -ROAD_HALF - 4, 5, 2.5, 3.5, -0.3, [640, 320], (g) => {
-      g.textAlign = 'left';
-      g.fillStyle = '#fff3dc';
-      g.font = 'italic 900 170px "Barlow Condensed",Arial Narrow,sans-serif';
-      g.fillText('ATAJO', 216, 178, 400);
-      g.font = '700 74px "Barlow Condensed",Arial Narrow,sans-serif';
-      g.fillStyle = '#ffd08a';
-      g.fillText('a la izquierda', 218, 264, 396);
-      arrow(g, 28, 80, 1.02);
-    });
-    sign(noses[0].i * STEP + 21, -ROAD_HALF - 3.7, 6.2, 3.1, 4, 0.1, [768, 320], (g) => {
-      g.textAlign = 'left';
-      g.fillStyle = '#fff3dc';
-      g.font = 'italic 900 150px "Barlow Condensed",Arial Narrow,sans-serif';
-      g.fillText('La Cañada', 206, 170, 530);
-      g.font = '700 76px "Barlow Condensed",Arial Narrow,sans-serif';
-      g.fillStyle = '#ffd08a';
-      g.fillText('Cuidado: troncos', 210, 262, 520);
-      arrow(g, 26, 78, 0.98);
-    });
+    sign(
+      { s: shortcut.s0 - 78, d: -ROAD_HALF - 4, w: 5, h: 2.5, y: 3.5, turn: -0.3, px: [640, 320] },
+      (g, W, H) => {
+        planks(g, W, H);
+        g.textAlign = 'left';
+        g.fillStyle = '#fff3dc';
+        g.font = 'italic 900 170px "Barlow Condensed",Arial Narrow,sans-serif';
+        g.fillText('ATAJO', 216, 178, 400);
+        g.font = '700 74px "Barlow Condensed",Arial Narrow,sans-serif';
+        g.fillStyle = '#ffd08a';
+        g.fillText('a la izquierda', 218, 264, 396);
+        arrow(g, 28, 80, 1.02);
+      },
+    );
+    sign(
+      { s: noses[0].i * STEP + 21, d: -ROAD_HALF - 3.7, w: 6.2, h: 3.1, y: 4, turn: 0.1, px: [768, 320] },
+      (g, W, H) => {
+        planks(g, W, H);
+        g.textAlign = 'left';
+        g.fillStyle = '#fff3dc';
+        g.font = 'italic 900 150px "Barlow Condensed",Arial Narrow,sans-serif';
+        g.fillText('La Cañada', 206, 170, 530);
+        g.font = '700 76px "Barlow Condensed",Arial Narrow,sans-serif';
+        g.fillStyle = '#ffd08a';
+        g.fillText('Cuidado: troncos', 210, 262, 520);
+        arrow(g, 26, 78, 0.98);
+      },
+    );
   }
 }
-if (hasCut) buildCanada();
+if (surface == 'tierra') buildCanada();

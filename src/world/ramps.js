@@ -5,8 +5,11 @@ import { STEP, TRACK_N, atA, curvature, deltaS, trackAt, trackLength, wrapIndex,
 import { canvasTexture, speckle } from './textures.js';
 import { box, cyl, matrix4, merge, vertexColorMat } from './geometry.js';
 import { instancedChunks } from './instances.js';
+import { shortcut } from './shortcut.js';
 import { tunnelEnd, tunnelStart } from './scenery.js';
 
+/* junto a un atajo no van rampas: taparían la entrada y frenarían solo a los que siguen por la vía */
+const besideCut = (s) => s > shortcut.s0 - 110 && s < shortcut.s1 + 40;
 /* ---------- Acción: vuelcos, rampas y cámara lenta ---------- */
 /* rampas de obra en las rectas; el mismo cálculo sirve para el jugador y para el tráfico */
 export const RAMP_LEN = 11,
@@ -16,7 +19,13 @@ export const RAMP_LEN = 11,
   let last = -9e9;
   for (let i = 0; i < TRACK_N && ramps.length < 6; i++) {
     const s = i * STEP;
-    if (s < 230 || s > trackLength - 330 || s - last < 560 || (i > tunnelStart - 45 && i < tunnelEnd + 8))
+    if (
+      s < 230 ||
+      s > trackLength - 330 ||
+      s - last < 560 ||
+      (i > tunnelStart - 45 && i < tunnelEnd + 8) ||
+      besideCut(s)
+    )
       continue;
     let ok = true;
     for (let j = -14; j < 48 && ok; j++) if (abs(curvature[wrapIndex(i + j)]) > 0.0052) ok = false;
@@ -192,6 +201,8 @@ export const props = [];
     }
   }
   for (const k in L) instancedChunks([[K3[k][0], vertexColorMat]], L[k], 210, true);
+  /* los que cayeron en un atajo no se dibujaron: tampoco se pueden chocar */
+  for (let i = props.length - 1; i >= 0; i--) if (!props[i].e.ref) props.splice(i, 1);
 }
 const rampHeight = (s, d) => {
   for (const r of ramps) {

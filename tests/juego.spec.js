@@ -5,15 +5,8 @@ import { test, expect } from '@playwright/test';
 
 let errors;
 
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  // el bucle normal se apaga antes de cargar; aquí el tiempo lo mueven las pruebas
-  await page.addInitScript(() => {
-    window.requestAnimationFrame = () => 0;
-  });
-  await page.goto('/');
-  await page.waitForFunction(() => window.SALITRE);
+/** Ayudantes que viven en la página: hay que ponerlos de nuevo cada vez que se navega. */
+const installHelpers = async (page) => {
   await page.evaluate(() => {
     const S = window.SALITRE;
     /** Arranca un modo y deja pasar la cuenta regresiva. */
@@ -33,6 +26,18 @@ test.beforeEach(async ({ page }) => {
       Object.assign(P, { vx: Math.sin(q.h) * speed, vz: Math.cos(q.h) * speed, vf: speed });
     };
   });
+};
+
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // el bucle normal se apaga antes de cargar; aquí el tiempo lo mueven las pruebas
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = () => 0;
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => window.SALITRE);
+  await installHelpers(page);
 });
 
 test.afterEach(() => expect(errors).toEqual([]));
@@ -477,6 +482,7 @@ const trackReady = (page, id) =>
 const openTrack = async (page, id) => {
   await page.goto('/?pista=' + id);
   await trackReady(page, id);
+  await installHelpers(page);
 };
 
 test('Los Ángeles se corre completa sin salirse de la vía', async ({ page }) => {
@@ -542,4 +548,116 @@ test('el menú cabe completo en una pantalla de laptop y en un teléfono', async
     });
     expect(hidden).toBeLessThanOrEqual(1);
   }
+});
+
+// ---------- El canal de Los Ángeles ----------
+
+const canalRun = (page, route, amb = 'tarde') =>
+  page.evaluate(
+    ([route, amb]) => {
+      const S = window.SALITRE;
+      S.sel.amb = amb;
+      window.begin({ mode: 'time', bot: true });
+      S.agents.length = 0;
+      S.bot.route = route;
+      S.bot.pick = undefined;
+      window.put(S.cut.s0 - 150, 60);
+      const start = S.P.prog,
+        length = S.cut.s1 - S.cut.s0 + 260;
+      let t = 0,
+        used = false,
+        air = 0,
+        jump = 0,
+        outside = 0;
+      while (S.P.prog - start < length && t < 60) {
+        const prog = S.P.prog;
+        S.P.nitro = 0;
+        S.step(0.0125);
+        t += 0.0125;
+        used ||= S.P.cut;
+        if (S.P.cut && S.P.air) air += 0.0125;
+        jump = Math.max(jump, Math.abs(S.P.prog - prog));
+        outside = Math.max(outside, S.outsideRoad());
+      }
+      return { t, used, air, jump, outside, back: !S.P.cut, hit: !!S.P.cutHit };
+    },
+    [route, amb],
+  );
+
+test('al canal se entra volando, se cruza limpio y gana poco tiempo', async ({ page }) => {
+  await openTrack(page, 'la');
+  const road = await canalRun(page, 'road'),
+    canal = await canalRun(page, 'cut');
+  expect(road.used).toBe(false);
+  expect(canal.used && canal.back).toBe(true);
+  expect(canal.hit).toBe(false);
+  expect(canal.air).toBeGreaterThan(0.6);
+  expect(canal.jump).toBeLessThan(2.5);
+  expect(canal.outside).toBeLessThan(0.3);
+  expect(road.t - canal.t).toBeGreaterThan(0.3);
+  expect(road.t - canal.t).toBeLessThan(2);
+});
+
+test('los pilares del canal son sólidos para ti y para los rivales', async ({ page }) => {
+  await openTrack(page, 'la');
+  const r = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P;
+    S.sel.amb = 'tarde';
+    window.begin({ mode: 'race' });
+    const rival = S.agents.find((a) => a.type === 'rival'),
+      piers = [...new Set([...S.CG.values()].flat())].filter((o) => o.k === 'pilar' && o.canal);
+    S.agents.length = 0;
+    let through = 0,
+      fastest = 0;
+    for (const o of piers) {
+      const c = S.nearCut(o.x, o.z);
+      S.putInCut(c.s - 26, c.d);
+      Object.assign(P, { vx: Math.sin(P.h) * 45, vz: Math.cos(P.h) * 45, vf: 45 });
+      let closest = 99;
+      for (let i = 0; i < 80; i++) {
+        S.step(0.0125);
+        closest = Math.min(closest, Math.hypot(P.x - o.x, P.z - o.z));
+      }
+      if (closest < 1.3) through++;
+      fastest = Math.max(fastest, Math.hypot(P.vx, P.vz));
+    }
+    // y un rival mandado derecho contra el primero
+    const o = piers[0],
+      c = S.nearCut(o.x, o.z);
+    S.agents.push(rival);
+    Object.assign(rival, { cut: true, takesCut: true, s: c.s - 30, d: c.d, v: 45, prog: c.s - 30 });
+    let near = 99;
+    for (let i = 0; i < 120; i++) {
+      S.step(0.0125);
+      const q = S.placeOf(rival);
+      near = Math.min(near, Math.hypot(q.x - o.x, q.z - o.z));
+    }
+    return { piers: piers.length, through, fastest, near };
+  });
+  expect(r.piers).toBeGreaterThanOrEqual(4);
+  expect(r.through).toBe(0);
+  expect(r.fastest).toBeLessThan(40);
+  expect(r.near).toBeGreaterThan(1.2);
+});
+
+test('con lluvia el agua va por el centro: frena y hace flotar; por el talud vas seco', async ({ page }) => {
+  await openTrack(page, 'la');
+  const r = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P,
+      go = (amb, d) => {
+        S.sel.amb = amb;
+        window.begin({ mode: 'time' });
+        S.agents.length = 0;
+        S.props.length = 0;
+        S.putInCut(1500, d);
+        Object.assign(P, { vx: Math.sin(P.h) * 55, vz: Math.cos(P.h) * 55, vf: 55 });
+        for (let i = 0; i < 40; i++) S.step(0.0125);
+        return P.vf;
+      };
+    return { dry: go('tarde', 0), water: go('lluvia', 0), side: go('lluvia', 7) };
+  });
+  expect(r.water).toBeLessThan(r.dry - 1);
+  expect(r.side).toBeGreaterThan(r.water + 1);
 });
