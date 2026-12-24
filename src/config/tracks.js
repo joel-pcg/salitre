@@ -177,9 +177,15 @@ const la = {
       out: shore > 0.02,
     };
   },
-  /* dónde el suelo es ciudad, con calles: 1 sí, 0 no */
+  /* dónde el suelo es ciudad, con calles: 1 sí, 0 no. Entre la autopista y el canal queda tierra */
   paved: (x, z, q) =>
-    q.out ? 0 : smooth(-130, -60, z) * smooth(-850, -800, x) * smooth(1120, 1060, x) * smooth(800, 740, z),
+    q.out
+      ? 0
+      : smooth(-130, -60, z) *
+        smooth(-850, -800, x) *
+        smooth(1120, 1060, x) *
+        smooth(800, 740, z) *
+        (q.n.d < 0 ? lerp(1, smooth(72, 90, q.n.r), smooth(520, 600, x)) : 1),
   city: {
     x: [-780, 1090],
     z: [-70, 740],

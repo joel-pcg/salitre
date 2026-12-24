@@ -38,6 +38,8 @@ Cada pista es una ficha en `config/tracks.js`: trazado, terreno, ciudad, túnel,
 - Los récords van por pista: `recordKey('lap')`. La isla conserva los nombres de siempre.
 - La historia siempre se corre en la isla.
 
+La ciudad y los árboles de la isla salen de `world/city.js` y `world/vegetation.js`. Si la ficha trae `zones`, no se ponen: la pista arma su propio paisaje. Los Ángeles lo hace por tramos, con las piezas de `world/cityKit.js`: `laDowntown.js` (centro), `laFreeway.js` (autopista), `laHills.js` (mirador, observatorio y letras) y `laCoast.js` (playa y muelle).
+
 Para sumar una pista, agrega su ficha a `TRACKS`. No metas coordenadas de una pista dentro de `world/`.
 
 ## La cámara de acción
