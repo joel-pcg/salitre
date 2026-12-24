@@ -1,5 +1,5 @@
 import { cos, floor, hypot, sin } from '../core/util.js';
-import { blocksCut } from './shortcut.js';
+import { blocksCut, inFlight } from './shortcut.js';
 
 /* ---------- Cuerpos sólidos del mundo ---------- */
 /* todo lo que está fuera de la vía entra en una cuadrícula: cajas (edificios, muros, carros parqueados) y postes (palmas, árboles, faroles) */
@@ -40,7 +40,7 @@ export const solidPosts = (l, k, r, h) =>
     const p = e.m.elements,
       s = hypot(p[4], p[5], p[6]);
     /* lo que nacería en medio del atajo no se pone; se decide aquí para no mover el azar de la isla */
-    if (blocksCut(p[12], p[14], 2.6)) {
+    if (blocksCut(p[12], p[14], 2.6) || inFlight(p[12], p[14])) {
       e.gone = true;
       return;
     }

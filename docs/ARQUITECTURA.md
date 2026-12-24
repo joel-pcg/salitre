@@ -64,7 +64,9 @@ Cada pista puede tener un atajo, descrito en su ficha (`shortcut` en `config/tra
 
 Las piezas comunes están en `world/shortcutKit.js`.
 
-La pared del canal se puede subir: `cutLift` da la altura, `cutTilt` la inclinación y `cutEdge` hasta dónde llega el jugador. Con impulso, del lado de la vía, `tryLeap` (en `physics/player.js`) lo manda por el aire a la autopista. El vuelo se calcula al despegar para que siempre termine en un carril. Los rivales no suben la pared.
+La pared del canal se sube y se baja en todo su largo, sin chocar: `cutLift` da la altura, `cutTilt` la inclinación y `cutEdge` hasta dónde llega el jugador.
+
+Para salir volando están las rampas, `kickers` en la ficha. El vuelo se calcula al despegar (`startLeap`, en `physics/player.js`): la velocidad decide altura y distancia, y el volante elige el carril en el aire. `fx/landing.js` marca dónde se cae. `touchDown` resuelve la caída, limpia o torcida, e `impact` le da el peso: resortes, sacudida, un instante de tiempo frenado, chispas, polvo y sonido. `inFlight` mantiene despejado el pasillo de vuelo. Los rivales no usan las rampas.
 
 - **Todo sigue contando en `s` de la vía.** Cada punto del atajo sabe a qué metro de la vía equivale. Por eso las posiciones, las vueltas y el radar funcionan sin saber que existe.
 - **`cut` dice por dónde va cada quien.** Si `player.cut` o `a.cut` es verdadero, `d` se mide desde el centro del atajo. Para ubicar algo usa `roadAt(cut, s, d, out)` y para saber dirección, altura y ancho, `roadFrame`.

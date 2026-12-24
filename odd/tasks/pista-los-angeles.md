@@ -8,7 +8,7 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - S3. Etapa 1: Los Ángeles se maneja completa, "todavía sin decorar": circuito de unos 5 km con centro, autopista, mirador y costa.
 - S4. Etapa 1: selector de pista en el menú y récords separados. Pista abierta desde el principio; la historia sigue en la isla.
 - S5. Etapa 2: atajo por un canal de concreto, con rampa de entrada y pilares; con lluvia baja agua por el centro.
-- S8. La pared del canal se sube; por el lado de la autopista se salta el borde y se cae en la vía.
+- S8. La pared del canal se sube y se baja. Del canal a la autopista se sale por rampas fijas, visibles, con el vuelo despejado y una caída que se sienta (reemplaza el salto desde la pared, ver L6).
 - S6. Etapa 3: ciudad por zonas, sin marcas; letras gigantes SALITRE en la loma.
 - S7. Etapa 4: lluvia, ajustes y publicar.
 
@@ -18,6 +18,7 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - [x] T3 (S3, S4) Los Ángeles manejable, selector y récords. Ruta: inline. Vuelta del piloto: 75.5 s; 2 carreras y 1 persecución completas
 - [x] T4 (S5, S1) el canal. Ruta: inline. Piloto: gana 0.97 s en seco, pierde 0.37 s con lluvia (premio 30% nitro). 100,800 pasos al azar sin salirse; 3 partidas completas. Isla: 0 objetos movidos
 - [x] T7 (S8) la pared del canal como rampa. Ruta: inline. Piloto por el canal: gana 0.77 s en seco, pierde 0.28 s con lluvia
+- [x] T8 (S8) rampas, control en el aire y caída pesada. Ruta: inline. Seco, contra la autopista: canal entero 0.76 s mejor, rampa 2 0.66 s mejor, rampa 1 0.25 s peor
 - [ ] T5 (S6) la ciudad
 - [ ] T6 (S7) lluvia, ajustes y publicar
 
@@ -27,3 +28,4 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - L3 (2026-12-24) "Dale al canal". Etapa 2 terminada. Siguiente: T5, la ciudad propia.
 - L4 (2026-12-24) Pedido: "deberias ajustar la camara para que no traspase ningun objeto cuando llega el momento de hace el slow motion ya sea por salto o por chocar uno cualquiera". Medido con rayos contra la geometría: antes 9 de 688 cuadros con problemas; después 0 de 1,021.
 - L5 (2026-12-24) Pedido: "que no haya como un collider con las paredes, sino que pueda como subir por la pared y saltar y caer en la pista de nuevo". Es S8, T7.
+- L6 (2026-12-24) Después de jugarlo: "traspase un letrero y choque con una palma y cai suave no cai como deberia caer [...] cunado entre al canal y de una vez quise saltar me choco y luego en una zona especifica fue que me permitio saltar, quizas debamos en vez de hacer una rampa de la pared poner una rampa especifica en el canal que salte y salga adelante o junto con los demas ya eso depede de como se maneje". Reproducido: saltaba en 940 y 980, no en 860, 900 ni 1020; 17 objetos en el camino del vuelo.

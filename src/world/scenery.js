@@ -5,7 +5,7 @@ import { track } from '../config/tracks.js';
 import { NOISE, scene, skyUniforms } from '../render/renderer.js';
 import { STEP, TRACK_N, atA, atB, fbm2, ground, slopes, strip, trackAt, trackPoints } from './track.js';
 import { canvasTexture, photoMaterial, photos, speckle } from './textures.js';
-import { blocksCut } from './shortcut.js';
+import { blocksCut, inFlight } from './shortcut.js';
 import { urbanEnd, urbanStart } from './ground.js';
 import { box, cyl, instanced, matrix4, merge, vertexColorMat } from './geometry.js';
 import { solidBox, solidPosts } from './solids.js';
@@ -242,7 +242,7 @@ export const splash = (() => {
     if (track.lampless?.(trackPoints[i])) continue;
     const s = (i / 17) % 2 ? 1 : -1,
       o = trackAt(i * STEP, s * (ROAD_HALF + 1.4), atA);
-    if (blocksCut(o.x, o.z, 2)) continue;
+    if (blocksCut(o.x, o.z, 2) || (s < 0 && inFlight(o.x, o.z))) continue;
     a.push(matrix4(o.x, o.y, o.z, 0, o.h + (s > 0 ? 0 : PI)));
     const q = trackAt(i * STEP, s * 5, atB);
     p.push(

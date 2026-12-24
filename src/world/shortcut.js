@@ -1,5 +1,20 @@
 import * as THREE from 'three';
-import { abs, atan2, clamp, floor, hypot, lerp, max, min, smooth, sqrt, vec3, wrapA } from '../core/util.js';
+import {
+  abs,
+  atan2,
+  clamp,
+  cos,
+  floor,
+  hypot,
+  lerp,
+  max,
+  min,
+  sin,
+  smooth,
+  sqrt,
+  vec3,
+  wrapA,
+} from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
 import { track } from '../config/tracks.js';
 import { STEP, TRACK_N, slopes, tanX, tanZ, terrainCuts, trackAt, trackPoints, wrapIndex } from './track.js';
@@ -152,7 +167,7 @@ export const rimHeight = (i) => max(cutPath.sunk[i] + 0.45, 0.95);
 /** Metros que se abre la pared entre su pie y el borde. */
 export const wallRun = (i) => 0.35 + (rimHeight(i) - BANK_WIDTH * BANK_RISE * cutPath.bank[i]) * 1.25;
 /* cuánta pared se puede subir: 0 en las bocas y 1 adentro, abriéndose de a poco para no empujar al carro de golpe */
-const OPENING = 34;
+const OPENING = 22;
 const wallOpen = cutPath.bank.map((_, i) => {
   let m = 0;
   while (m * CUT_STEP < OPENING && cutPath.bank[i - m] > 0.98 && cutPath.bank[i + m] > 0.98) m++;
@@ -160,8 +175,6 @@ const wallOpen = cutPath.bank.map((_, i) => {
 });
 /** Hasta dónde llega el jugador: el borde de la pared donde se puede subir, o su pie donde no. */
 export const cutEdge = (i) => cutPath.half[i] + (wallRun(i) - 0.25) * wallOpen[i];
-/** ¿Está la pared abierta del todo, como para saltar desde el borde? */
-export const canLeap = (i) => wallOpen[i] > 0.97;
 /** Lo que sube el concreto a `d` metros del centro. */
 export function cutLift(i, d) {
   const k = cutPath.bank[i];
@@ -179,8 +192,6 @@ export function cutTilt(i, d) {
   const slope = out <= 0 ? BANK_RISE * k : (rimHeight(i) - BANK_WIDTH * BANK_RISE * k) / wallRun(i);
   return d > 0 ? slope : -slope;
 }
-/** ¿Hay un puente encima o justo adelante? Ahí no se puede saltar. */
-export const underBridge = (s) => bridges.some((b) => b.s - s > -8 && b.s - s < 24);
 /** Igual que `trackAt`, pero sobre el atajo. */
 export function cutAt(s, d, o) {
   const P = cutPath,
@@ -309,7 +320,12 @@ export const noses = mouths.map(([a, b], i) => {
 
 /* ---------- Barreras de troncos ---------- */
 /* `lane` es el lado libre a la altura de cada barrera: lo usan los rivales y el piloto automático */
-export const cutGates = def?.gates || def?.bridges || [];
+export const cutGates = def?.gates || [
+  ...(def?.bridges || []),
+  /* rivales y piloto pasan por el lado de las rampas, salvo que quieran saltar */
+  ...(def?.kickers || []).map((k) => ({ s: k.s + 24, lane: -4.4 })),
+];
+cutGates.sort((a, b) => a.s - b.s);
 /** Puentes que cruzan el canal: `piers` son sus pilares, en metros desde el centro. */
 export const bridges = def?.bridges || [];
 
@@ -377,4 +393,49 @@ export function stepCutAir(o, ci, y, v, dt) {
   o.cutY = y;
   o.cutAt = ci;
   return r;
+}
+
+/* ---------- Rampas del canal ---------- */
+/** Medidas comunes: largo, medio ancho y alto en la punta. */
+export const KICK = { len: 21, half: 3, high: 3.3 };
+/** Cada rampa con su esquina de arranque y su dirección en el mundo. */
+export const kickers = (def?.kickers || []).map((k) => {
+  const o = cutAt(k.s, k.d, {}),
+    h = o.h - k.turn;
+  return { ...k, x: o.x, y: o.y, z: o.z, h, sin: sin(h), cos: cos(h) };
+});
+/** Posición sobre una rampa: `a` metros desde el arranque, `b` hacia el lado y `y`, la altura de la tabla. */
+const onKick = {};
+export function kickerAt(x, z, pad = 0) {
+  for (const k of kickers) {
+    const dx = x - k.x,
+      dz = z - k.z,
+      a = dx * k.sin + dz * k.cos,
+      b = dx * -k.cos + dz * k.sin;
+    if (a < -pad || a > KICK.len + pad || abs(b) > KICK.half + pad) continue;
+    onKick.k = k;
+    onKick.a = a;
+    onKick.b = b;
+    /* curva: arranca plana y termina empinada, para que despegue y no se estrelle */
+    onKick.y = KICK.high * clamp(a / KICK.len, 0, 1) ** 1.7;
+    return onKick;
+  }
+  return null;
+}
+/* por dónde se vuela entre el canal y la autopista: ahí no se planta nada alto */
+export function inFlight(x, z) {
+  if (!kickers.length || x < box.x0 - 80 || x > box.x1 + 80 || z < box.z0 - 80 || z > box.z1 + 80)
+    return false;
+  let b = 1e12,
+    i = 0;
+  for (let j = 0; j < TRACK_N; j += 4) {
+    const q = (trackPoints[j].x - x) ** 2 + (trackPoints[j].z - z) ** 2;
+    if (q < b) {
+      b = q;
+      i = j;
+    }
+  }
+  const s = i * STEP,
+    d = (x - trackPoints[i].x) * -tanZ[i] + (z - trackPoints[i].z) * tanX[i];
+  return d < 4 && d > -60 && kickers.some((k) => s > k.s - 6 && s < k.s + 250);
 }

@@ -3,6 +3,7 @@ import {
   PI,
   abs,
   atan2,
+  calm,
   clamp,
   cos,
   exp,
@@ -29,31 +30,32 @@ import {
   wrapS,
 } from '../world/track.js';
 import {
-  canLeap,
   cutAt,
-  cutEdge,
   cutIndex,
   cutLift,
   cutPath,
   cutTilt,
   flowDepth,
+  KICK,
   inMouth,
+  kickerAt,
+  kickers,
   mudDepth,
   projectCut,
   roadFrame,
   shortcut,
   stepCutAir,
   surface,
-  underBridge,
 } from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { RAMP_HEIGHT, RAMP_LEN, stepHeight } from '../world/ramps.js';
-import { land, startShot } from './wrecks.js';
+import { land, startShot, wreck } from './wrecks.js';
 import { isWet, player } from '../game/state.js';
 import { thump } from '../audio/audio.js';
-import { popup } from '../game/session.js';
-import { cleanNitro } from '../ai/rivals.js';
-import { WALL, flyThrough, mouthWalls, playerRamps, playerWalls } from './collisions.js';
+import { bigMessage, popup } from '../game/session.js';
+import { smokeColor } from '../game/ambience.js';
+import { cleanNitro, onTakedown } from '../ai/rivals.js';
+import { WALL, flyThrough, mouthWalls, playerKickers, playerRamps, playerWalls } from './collisions.js';
 
 /* ---------- Física del jugador ---------- */
 export const sparkColor = [4, 1.7, 0.5];
@@ -148,75 +150,191 @@ const onConcrete = () => !!player.cut && !player.air && surface == 'canal';
 export const inMud = () => onDirt() && isWet();
 /* el lodo tira del carro para un lado y para el otro. Depende del lugar y no del azar: se puede aprender */
 const mudPull = (s) => sin(s * 0.17 + 1) + 0.7 * sin(s * 0.063);
-/* ---------- Del canal a la autopista ---------- */
+/* ---------- Rampas: del canal a la autopista ---------- */
 /*
- * El que llega al borde con impulso, del lado de la vía, sale volando y cae en ella. El vuelo se calcula al
- * despegar para que siempre termine en un carril: de lado arranca con lo que traía y llega más suave.
+ * El salto se calcula al despegar. La velocidad manda en la altura y en lo lejos; el volante, en el aire, elige
+ * el carril. Se sube flotando y se cae rápido: por eso la gravedad de bajada es mayor que la de subida.
  */
-const LEAP_G = 12.5,
-  LANDING = -4.3; // carril donde se cae
-function tryLeap() {
-  const ci = player.ci;
-  if (player.air || !canLeap(ci) || player.d < cutEdge(ci) - 1.5) return false;
-  const f = roadFrame(true, 0, ci),
-    out = player.vx * -f.tz + player.vz * f.tx,
-    along = player.vx * f.tx + player.vz * f.tz;
-  if (out < 8.5 || along < 22 || underBridge(player.s)) return false;
-  const i = player.i,
+const G_UP = 12.5,
+  G_DOWN = 21,
+  LEAP_SPEED = 30, // por debajo, la rampa no alcanza
+  LANES = [-6.6, -2.3, 2.3, 6.6];
+function startLeap(speed) {
+  const sp = speed * 1.1, // la rampa empuja: bien tomada, sale más rápido de lo que entró
+    i = player.i,
     q = trackPoints[i],
     d0 = (player.x - q.x) * -tanZ[i] + (player.z - q.z) * tanX[i],
     s0 = wrapS(i * STEP + (player.x - q.x) * tanX[i] + (player.z - q.z) * tanZ[i]),
-    T = clamp((LANDING - d0) / (0.8 * max(out, 17)), 1.1, 2.7),
-    y1 = trackAt(s0 + along * T, LANDING, atA).y;
+    y0 = player.y,
+    /* siempre pasa bien por encima de la vía, y más rápido es más alto */
+    over = trackAt(s0 + sp * 1.2, LANES[1], atA).y,
+    peak = over + 4.4 + 0.075 * sp,
+    vy = Math.sqrt(2 * G_UP * max(2, peak - y0)),
+    up = vy / G_UP;
+  let T = 2;
+  for (let n = 0; n < 3; n++) {
+    const y1 = trackAt(s0 + sp * T, LANES[1], atA).y;
+    T = up + Math.sqrt((2 * max(0.8, peak - y1)) / G_DOWN);
+  }
   player.prog += deltaS(s0 - player.s);
-  Object.assign(player, { s: s0, d: d0, cut: false, air: true, drift: false, js: s0, cutY: null });
-  player.leap = { t: 0, T, d0, along, y: player.y, vy: (y1 - player.y) / T + (LEAP_G * T) / 2 };
+  Object.assign(player, { s: s0, d: d0, cut: false, air: true, drift: false, js: s0, cutY: null, kick: 0 });
+  player.leap = { t: 0, T, up, peak, y0, vy, d0, lane: LANES[1], along: sp, steer: 0, speed };
   startShot('salto');
-  thump(140, 0.7, 0.5);
-  sparks(player.x, player.y, player.z, 14);
-  return true;
+  thump(120, 0.8, 0.6);
+  sparks(player.x, player.y, player.z, 16);
 }
-function stepLeap(dt) {
+function stepLeap(dt, I) {
   const l = player.leap;
   l.t = min(l.T, l.t + dt);
+  l.steer += (I.s - l.steer) * min(1, dt * 7);
+  l.lane = clamp(l.lane + l.steer * 9.5 * dt, -7, 6.9);
   const u = l.t / l.T,
-    D = LANDING - l.d0,
-    d = l.d0 + D * (1.25 * u - 0.25 * u * u),
-    side = (D * (1.25 - 0.5 * u)) / l.T,
-    ds = (l.along * dt) / max(0.6, 1 + d * curvature[player.i]);
+    d = l.d0 + (l.lane - l.d0) * (1.25 * u - 0.25 * u * u),
+    side = (d - player.d) / dt,
+    ds = (l.along * dt) / max(0.6, 1 + d * curvature[player.i]),
+    fall = l.t - l.up;
   player.s = wrapS(player.s + ds);
   player.prog += ds;
   player.d = d;
   const o = trackAt(player.s, d, atA),
     done = u >= 1,
-    /* al tocar el piso las gomas ya van casi derechas */
-    lat = done ? side * 0.35 : side,
     nx = -cos(o.h),
     nz = sin(o.h);
   player.i = o.i;
   player.x = o.x;
   player.z = o.z;
-  player.y = l.y + l.vy * l.t - (LEAP_G * l.t * l.t) / 2;
+  player.y =
+    fall < 0
+      ? l.y0 + l.vy * l.t - (G_UP * l.t * l.t) / 2
+      : l.y0 + (l.vy * l.up) / 2 - (G_DOWN * fall * fall) / 2;
   player.hy = player.y - o.y;
-  player.vy = l.vy - LEAP_G * l.t;
-  player.vx = sin(o.h) * l.along + nx * lat;
-  player.vz = cos(o.h) * l.along + nz * lat;
+  player.vy = fall < 0 ? l.vy - G_UP * l.t : -G_DOWN * fall;
+  player.vx = sin(o.h) * l.along + nx * side;
+  player.vz = cos(o.h) * l.along + nz * side;
   player.vf = l.along;
-  player.h = o.h - atan2(side, l.along) * (1 - 0.75 * u);
-  player.slip = player.wr = player.st = 0;
-  player.sl = o.sl + clamp(player.vy / max(l.along, 20), -0.3, 0.4);
-  player.tilt = (player.tilt || 0) * exp(-3 * dt);
+  player.h = o.h - atan2(side, l.along) * (1 - 0.6 * u);
+  player.slip = player.wr = 0;
+  player.st = l.steer * 0.5;
+  /* la trompa sube al despegar y cae primero */
+  player.sl += (o.sl + clamp(player.vy / 42, -0.42, 0.34) - player.sl) * min(1, dt * 7);
+  player.tilt = (player.tilt || 0) + (-l.steer * 0.22 - (player.tilt || 0)) * min(1, dt * 6);
   player.car.sh.visible = false;
   l.along *= 1 - flyThrough();
-  if (!done) return;
-  Object.assign(player, { leap: null, air: false, hy: 0, y: o.y, tilt: 0 });
-  land();
-  cleanNitro(14);
-  game.score += 400;
-  popup('¡Del canal a la autopista!', 2);
+  if (done) touchDown(l, o, side);
+}
+/* La caída. Derecho y en el centro de un carril sale limpia; torcido, el carro queda suelto y pierde velocidad */
+function touchDown(l, o, side) {
+  const hit = abs(player.vy),
+    crooked = abs(l.steer) > 0.35,
+    centered = LANES.some((q) => abs(q - player.d) < 1.2),
+    perfect = !crooked && centered && l.speed > 46,
+    keep = perfect ? 0.985 : crooked ? 0.84 : 0.93,
+    lat = side * (crooked ? 0.7 : 0.3);
+  Object.assign(player, { leap: null, y: o.y, js: player.s, tilt: 0 });
+  player.vx = (sin(o.h) * l.along - cos(o.h) * lat) * keep;
+  player.vz = (cos(o.h) * l.along + sin(o.h) * lat) * keep;
+  player.vf = l.along * keep;
+  player.wr = crooked ? -sign(l.steer) * 1.7 : 0;
+  player.loose = crooked ? 0.8 : 0.3;
+  /* el que estaba abajo se lleva el carro encima */
+  for (const a of [...game.agents]) {
+    if (a.w || a.cut || abs(deltaS(a.s - player.s)) > 4.4 || abs(a.d - player.d) > 2) continue;
+    wreck(a, player.vx * 0.8, player.vz * 0.8, 30, true);
+    if (a.t0 == 'rival') onTakedown(a);
+    bigMessage('¡Le caíste encima!', 1.6);
+  }
+  impact(hit / 19);
+  /* rebota una vez */
+  Object.assign(player, { air: true, hy: 0.02, vy: perfect ? 1.7 : 2.5 });
+  const m = Math.round(l.along * l.T);
+  game.score += m * 5;
+  if (perfect) {
+    cleanNitro(24);
+    popup('¡Caída perfecta! ' + m + ' metros', 2.2);
+  } else popup(crooked ? 'Caíste torcido: ' + m + ' metros' : 'Salto de ' + m + ' metros', 2.2);
+}
+/** Golpe contra el piso, de 0 a 1 o más: suspensión, cámara, un respingo del tiempo, chispas y polvo. */
+export function impact(k) {
+  k = min(1.25, k);
+  player.squashV = -4.2 * k;
+  if (k < 0.5) return;
+  game.shake = max(game.shake, 0.5 + 1.1 * k);
+  game.hitstop = calm ? 0 : 0.075 * k;
+  player.scrape = 0.5 * k;
+  thump(62, 1, 0.7);
+  thump(190, 0.9 * k, 0.45);
+  thump(2100, 0.35 * k, 0.22);
+  sparks(player.x, player.y, player.z, 26);
+  /* polvo que sale de debajo de cada goma, desparejo */
+  const fx = sin(player.h),
+    fz = cos(player.h);
+  for (let i = 0; i < 30; i++) {
+    const w = i % 2 ? 1 : -1,
+      ax = i % 4 < 2 ? 1.3 : -1.3,
+      out = randRange(1.5, 8) * k * w;
+    puff(
+      player.x + fx * ax - fz * w * 0.9 + randRange(-0.3, 0.3),
+      player.y + 0.15,
+      player.z + fz * ax + fx * w * 0.9 + randRange(-0.3, 0.3),
+      player.vx * randRange(0.2, 0.6) - fz * out,
+      randRange(0.3, 2),
+      player.vz * randRange(0.2, 0.6) + fx * out,
+      randRange(0.5, 1.3),
+      randRange(0.4, 0.9),
+      randRange(2, 4),
+      smokeColor,
+      randRange(0.12, 0.26),
+    );
+  }
+}
+/* la carrocería cuelga de resortes: un golpe la hunde y rebota hasta quedarse quieta */
+function stepSprings(dt) {
+  player.squash = player.squash || 0;
+  player.squashV = ((player.squashV || 0) - player.squash * 260 * dt) * exp(-9 * dt);
+  player.squash = clamp(player.squash + player.squashV * dt, -0.24, 0.16);
+  player.loose = max(0, (player.loose || 0) - dt);
+  if (player.scrape > 0) {
+    player.scrape -= dt;
+    sparks(player.x, player.y, player.z, 2);
+  }
+}
+/* Rampa bajo las gomas. Devuelve verdadero si el carro acaba de despegar hacia la autopista */
+function rideKicker(vf, dt) {
+  const k = player.air ? null : kickerAt(player.x, player.z),
+    was = player.kick || 0;
+  if (k && k.y - was < 0.55) {
+    player.kick = max(0.001, k.y);
+    player.kickEnd = k.a > KICK.len - 2.2;
+    /* la tabla encarrila: el que entra más o menos derecho sale apuntando a la vía */
+    if (vf > 12) {
+      player.h += wrapA(k.k.h - player.h) * min(1, dt * 10);
+      const pull = clamp(-k.b * 3.2, -7, 7) * dt;
+      player.x -= k.k.cos * pull;
+      player.z += k.k.sin * pull;
+    }
+    return false;
+  }
+  player.kick = 0;
+  if (was < 0.3) return false;
+  const sp = hypot(player.vx, player.vz);
+  if (player.kickEnd && vf > LEAP_SPEED) {
+    startLeap(sp);
+    return true;
+  }
+  /* sin velocidad: cae ahí mismo, dentro del canal */
+  Object.assign(player, {
+    air: true,
+    hy: was,
+    vy: player.kickEnd ? vf * 0.2 : 0,
+    js: player.s,
+    jx: player.x,
+    jz: player.z,
+  });
+  return false;
 }
 export function stepPlayer(I, dt) {
-  if (player.leap) return stepLeap(dt);
+  stepSprings(dt);
+  if (player.leap) return stepLeap(dt, I);
   if (player.air) I = { s: 0, g: 0, b: 0, h: false, n: false };
   if (player.so > 0) {
     player.so = max(0, player.so - dt);
@@ -278,7 +396,8 @@ export function stepPlayer(I, dt) {
   if (pool > 0) vf *= exp(-0.75 * pool * dt);
   if (flow > 0) vf *= exp(-0.085 * flow * dt);
   const hold = concrete ? (isWet() ? 7 - 4.4 * flow : 8.2) : mud ? 2.7 - 1.3 * pool : dirt ? 5 : 9,
-    gk = player.drift ? (mud || flow > 0.5 ? 1.3 : 1.75) : hold * c.grip,
+    /* recién caído, las gomas todavía no muerden */
+    gk = player.drift ? (mud || flow > 0.5 ? 1.3 : 1.75) : hold * c.grip * (player.loose > 0 ? 0.3 : 1),
     nl = vl * exp(-gk * dt);
   vf += (abs(vl) - abs(nl)) * (player.drift ? 0.72 : 0.35) * sign(vf || 1);
   vl = nl;
@@ -340,18 +459,25 @@ export function stepPlayer(I, dt) {
   }
   const tilt = cut && !player.air ? cutTilt(player.ci, player.d) : 0;
   player.tilt = (player.tilt || 0) + (tilt - (player.tilt || 0)) * min(1, dt * 10);
-  player.y = o.y + (player.hy || 0) + (cut && !player.air ? cutLift(player.ci, player.d) : 0);
+  if (cut && kickers.length) {
+    player.y = o.y + (player.kick || 0) + cutLift(player.ci, player.d);
+    if (rideKicker(vf, dt)) return;
+  }
+  const kick = player.kick || 0;
+  player.y = o.y + (player.hy || 0) + (cut && !player.air ? cutLift(player.ci, player.d) + kick : 0);
   player.car.sh.visible = !player.air;
   {
     const q = player.air
       ? o.sl + clamp(player.vy / max(vf, 20), -0.16, 0.16)
       : player.hy > 0
         ? o.sl + RAMP_HEIGHT / RAMP_LEN
-        : o.sl;
+        : kick > 0
+          ? o.sl + 0.267 * (kick / KICK.high) ** 0.41
+          : o.sl;
     player.sl +=
       ((player.sl || 0) == player.sl ? q - player.sl : q) * min(1, dt * (player.air ? 4 : 14)) || 0;
   }
-  if (cut && tryLeap()) return;
+  if (cut) playerKickers(kick);
   if (cut || inMouth(player.i, 3)) mouthWalls();
   else playerWalls();
   if (!cut) playerRamps();

@@ -26,7 +26,8 @@ import { cutsceneCamera } from '../story/story.js';
 
 /* ---------- Cámara ---------- */
 game.cameraReset = true;
-let cameraLift = 0;
+let cameraLift = 0,
+  leapLift = 0;
 let menuAngle = 0.72;
 export const camPos = vec3(0, 0, 0),
   camLook = vec3(0, 0, 0);
@@ -82,8 +83,10 @@ export function camera(dt) {
       if (g < -2.5 && g > -12 && abs(a.d - player.d) < 2.8 && sameRoad(a, player)) near = 1;
     }
     cameraLift += (near - cameraLift) * (1 - exp(-4 * dt));
-    const D = (game.cameraMode ? 7.6 : 5.7) + sp * 0.012 + cameraLift * 0.5,
-      h = (game.cameraMode ? 2.9 : 2.05) + cameraLift * 1.25 + sp * 0.006,
+    /* en pleno vuelo sube, para ver la marca de caída por encima del carro */
+    leapLift += ((player.leap ? 1 : 0) - leapLift) * (1 - exp(-(player.leap ? 5 : 9) * dt));
+    const D = (game.cameraMode ? 7.6 : 5.7) + sp * 0.012 + cameraLift * 0.5 + leapLift * 1.6,
+      h = (game.cameraMode ? 2.9 : 2.05) + cameraLift * 1.25 + leapLift * 1.9 + sp * 0.006,
       la = 9 - cameraLift * 5.6;
     camPos.set(player.x - fx * D, player.y + h - player.sl * D * 0.8, player.z - fz * D);
     camLook.set(
@@ -92,6 +95,8 @@ export function camera(dt) {
       player.z + fz * la,
     );
   }
+  /* la cámara también acusa el golpe */
+  camPos.y += (player.squash || 0) * 2.4 * mv;
   const s = (game.shake * 0.35 + max(0, sp - 52) * 0.0011 + (player.boost ? 0.018 : 0)) * mv;
   cam.position.set(camPos.x + randRange(-s, s), camPos.y + randRange(-s, s), camPos.z + randRange(-s, s));
   cam.up.set(sin(player.st * 0.03 * mv) * -cos(camHeading), 1, sin(player.st * 0.03 * mv) * sin(camHeading));

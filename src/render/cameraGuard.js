@@ -1,6 +1,15 @@
 import { abs, cos, floor, hypot, max, min, sin } from '../core/util.js';
 import { game } from '../core/game.js';
-import { CUT_STEP, cutFloor, cutIndex, cutPath, roadAt, roadFrame, shortcut } from '../world/shortcut.js';
+import {
+  CUT_STEP,
+  cutFloor,
+  cutIndex,
+  cutPath,
+  kickerAt,
+  roadAt,
+  roadFrame,
+  shortcut,
+} from '../world/shortcut.js';
 import { cellKey, solidGrid } from '../world/solids.js';
 import { RAMP_HEIGHT, RAMP_LEN, props, ramps } from '../world/ramps.js';
 import { player } from '../game/state.js';
@@ -71,6 +80,8 @@ export function occupied(x, y, z, r, skip, t = 0) {
     if (abs(side) < 2.4 + r && along > -r && along < RAMP_LEN + r)
       if (y < o.y + (max(0, min(along, RAMP_LEN)) / RAMP_LEN) * RAMP_HEIGHT + r) return 'rampa';
   }
+  const kick = kickerAt(x, z, r);
+  if (kick && y < kick.k.y + kick.y + r + 0.3) return 'rampa';
   for (const p of props) {
     const g = p.b ? p.b.p : p;
     if ((x - g.x) ** 2 + (z - g.z) ** 2 < (p.r + (p.len || 0) + r) ** 2 && y < g.y + p.h2 + r) return p.k;

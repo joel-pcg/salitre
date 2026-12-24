@@ -5,7 +5,16 @@ import { track } from '../config/tracks.js';
 import { cam, gl, scene } from '../render/renderer.js';
 import { size } from '../render/post.js';
 import { STEP, cornerSpeed, curvature, deltaS, trackAt, trackLength } from '../world/track.js';
-import { onCutRoad, cutPath, mudPools, projectCut, roadAt, roadFrame, shortcut } from '../world/shortcut.js';
+import {
+  cutPath,
+  kickers,
+  mudPools,
+  onCutRoad,
+  projectCut,
+  roadAt,
+  roadFrame,
+  shortcut,
+} from '../world/shortcut.js';
 import { photos } from '../world/textures.js';
 import { moveCell, solidBox, solidGrid } from '../world/solids.js';
 import { chunks } from '../world/instances.js';
@@ -84,6 +93,10 @@ window.SALITRE = {
   at: trackAt,
   cut: shortcut,
   mudPools,
+  kickers,
+  get shake() {
+    return game.shake;
+  },
   track,
   nearCut: (x, z) => projectCut(x, z, 0, {}, cutPath.n),
   hitSolids: (o, v) => topple(o, 1, 0, v),

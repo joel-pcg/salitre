@@ -10,7 +10,9 @@ import {
   cutAt,
   cutIndex,
   cutLift,
+  KICK,
   cutPath,
+  kickers,
   mouths,
   noses,
   rimHeight,
@@ -320,6 +322,112 @@ function buildCanal() {
     scene.add(g);
   }
 
+  /* ---------- Rampas a la autopista ---------- */
+  /* se tienen que ver desde lejos: tabla turquesa con flechas, bordes encendidos y costados amarillo y negro */
+  {
+    const deckMap = canvasTexture(256, 1024, (g, w, h) => {
+        g.fillStyle = '#0f7f78';
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 2600; i++) {
+          g.fillStyle = `rgba(${rand() < 0.5 ? '8,40,40' : '170,240,232'},${rand(0.04, 0.16)})`;
+          g.fillRect(rand(0, w), rand(0, h), rand(1, 5), rand(4, 30));
+        }
+        g.fillStyle = '#fff3dc';
+        for (let i = 0; i < 4; i++) {
+          const y = 40 + i * 250;
+          g.beginPath();
+          for (const [x, b] of [
+            [0.5, 0],
+            [0.86, 90],
+            [0.86, 165],
+            [0.5, 75],
+            [0.14, 165],
+            [0.14, 90],
+          ])
+            g.lineTo(x * w, y + b);
+          g.fill();
+        }
+      }),
+      top = new THREE.MeshStandardMaterial({ map: deckMap, roughness: 0.7, side: 2 }),
+      flank = new THREE.MeshStandardMaterial({ map: hazard, roughness: 0.6, side: 2 }),
+      glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 2.4, 2.1) }),
+      steps = 14,
+      rise = (a) => KICK.high * (a / KICK.len) ** 1.7;
+    for (const k of kickers) {
+      /* en el grupo, +z es hacia donde se salta y +x, la izquierda */
+      const group = new THREE.Group(),
+        part = (p, u, mat) => {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+          g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
+          g.computeVertexNormals();
+          const m = new THREE.Mesh(g, mat);
+          m.castShadow = m.receiveShadow = true;
+          group.add(m);
+        },
+        quad = (p, u, A, B, C, D, ua, ub, uc, ud) => {
+          p.push(...A, ...B, ...C, ...A, ...C, ...D);
+          u.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud);
+        },
+        W = KICK.half,
+        P0 = [],
+        U0 = [],
+        P1 = [],
+        U1 = [];
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * KICK.len,
+          b = ((i + 1) / steps) * KICK.len,
+          ya = rise(a) + 0.03,
+          yb = rise(b) + 0.03,
+          va = i / steps,
+          vb = (i + 1) / steps;
+        quad(P0, U0, [W, ya, a], [-W, ya, a], [-W, yb, b], [W, yb, b], [0, va], [1, va], [1, vb], [0, vb]);
+        for (const x of [W, -W])
+          quad(
+            P1,
+            U1,
+            [x, -0.4, a],
+            [x, -0.4, b],
+            [x, yb, b],
+            [x, ya, a],
+            [a / 9, 0],
+            [b / 9, 0],
+            [b / 9, 1],
+            [a / 9, 1],
+          );
+        for (const x of [W, -W]) {
+          const l = new THREE.Mesh(
+            new THREE.BoxGeometry(0.14, 0.14, Math.hypot(b - a, yb - ya) + 0.02),
+            glow,
+          );
+          l.position.set(x, (ya + yb) / 2 + 0.05, (a + b) / 2);
+          l.rotation.x = -Math.atan2(yb - ya, b - a);
+          group.add(l);
+        }
+      }
+      const yb = rise(KICK.len),
+        L = KICK.len;
+      quad(P1, U1, [W, -0.4, L], [-W, -0.4, L], [-W, yb, L], [W, yb, L], [0, 0], [0.7, 0], [0.7, 1], [0, 1]);
+      part(P0, U0, top);
+      part(P1, U1, flank);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 0.14, 0.14, 0.14), glow);
+      tip.position.set(0, yb + 0.06, L);
+      group.add(tip);
+      group.position.set(k.x, k.y, k.z);
+      group.rotation.y = k.h;
+      scene.add(group);
+      /* flechas en el piso que llevan hasta ella */
+      const first = Math.round(cutIndex(k.s - 62)),
+        last = Math.round(cutIndex(k.s - 3));
+      ribbon(
+        [-1.4, 0, 1.4].map((d) => [d, 0]),
+        paint(arrows),
+        9,
+        (i, j, [d]) => [k.d + d, 0.035, i >= first && i <= last],
+      );
+    }
+  }
+
   /* ---------- Murales en las paredes ---------- */
   const mural = (word, s, len, side, [bg, fill, edge]) => {
     const a = floor(cutIndex(s)),
@@ -415,20 +523,20 @@ function buildCanal() {
       put = (k, s, d, o = cutAt(s, d, {})) =>
         addProp(k, KIND[k].list, o, d, s, { turn: rand(-1.4, 1.4), ...KIND[k] });
     for (const [s, d] of [
-      [1012, -5.4],
+      [948, -7.2],
       [1176, 6.6],
       [1252, -6.9],
-      [1452, 5.2],
+      [1448, -7.2],
       [1528, -6.8],
       [1716, 5.8],
       [1786, -4.9],
     ])
       put('carrito', s, d);
     for (const [s, d] of [
-      [1034, 6.4],
-      [1036, 7.1],
+      [1078, 7],
+      [1080, 7.6],
       [1292, 4.4],
-      [1482, 2.4],
+      [1544, 5.2],
       [1562, 6.9],
       [1752, -6.8],
     ])

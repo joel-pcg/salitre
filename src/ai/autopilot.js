@@ -1,9 +1,19 @@
 import { game } from '../core/game.js';
 import { $, abs, atan2, clamp, floor, max, min, rnd, wrapA } from '../core/util.js';
 import { STEP, atB, cornerSpeed, curvature, deltaS, wrapIndex } from '../world/track.js';
-import { cutIndex, cutPath, mouths, roadAt, roadFrame, sameRoad, shortcut } from '../world/shortcut.js';
+import {
+  cutIndex,
+  cutPath,
+  kickers,
+  mouths,
+  roadAt,
+  roadFrame,
+  sameRoad,
+  shortcut,
+} from '../world/shortcut.js';
 import { ramps } from '../world/ramps.js';
 import { MUD_PACE, cutLane } from '../physics/agents.js';
+import { landingSpot, landingTaken } from '../fx/landing.js';
 import { isWet, player } from '../game/state.js';
 import { currentRank } from '../game/rules.js';
 import { cutscene, nextLine, radioLine } from '../story/story.js';
@@ -99,7 +109,7 @@ function wantsCut() {
   const { s0, s1 } = shortcut;
   if (player.cut) return true;
   if (player.s < s0 - 170 || player.s > s1) {
-    bot.pick = undefined;
+    bot.pick = bot.jump = undefined;
     return false;
   }
   bot.pick ??= bot.route ? bot.route == 'cut' : game.autopilot && game.mode != 'follow' && rnd() < 0.55;
@@ -107,6 +117,11 @@ function wantsCut() {
   return bot.pick && player.i < mouths[0][1] - 3;
 }
 export function botDrive() {
+  if (player.leap) {
+    /* en el aire: derecho, salvo que abajo vaya a haber un carro */
+    const p = landingSpot(player.leap);
+    return { s: landingTaken(p) && p.left > 0.35 ? (p.d > 0 ? -1 : 1) : 0, g: 1, b: 0, h: false, n: false };
+  }
   const dt = 0.0125,
     v = player.vf,
     I = { s: 0, g: 1, b: 0, h: false, n: false };
@@ -165,7 +180,15 @@ export function botDrive() {
       }
     }
   }
-  if (cut) bot.lane = player.s > shortcut.s0 ? cutLane(player.s) : -1;
+  if (cut) {
+    bot.lane = player.s > shortcut.s0 ? cutLane(player.s) : -1;
+    /* ¿salta por una rampa? `bot.ramp` lo fija (-1 es ninguna); si no, lo echa a suerte cada vuelta */
+    if (kickers.length) {
+      bot.jump ??= bot.ramp ?? (rnd() < 0.6 ? floor(rnd() * kickers.length) : -1);
+      const k = kickers[bot.jump];
+      if (k && player.s > k.s - 95 && player.s < k.s + 26) bot.lane = k.d + 0.4;
+    }
+  }
   for (const a of game.agents) {
     const g = deltaS(a.s - player.s);
     if (!sameRoad(a, player)) continue;

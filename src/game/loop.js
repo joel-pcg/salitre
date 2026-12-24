@@ -26,6 +26,7 @@ import { chunks } from '../world/instances.js';
 import { windUniform } from '../world/vegetation.js';
 import { haloUniforms, roofed, splash, splashUniforms } from '../world/scenery.js';
 import { CAR_SHAPES, poseCar, spinWheels } from '../cars/model.js';
+import { showLanding } from '../fx/landing.js';
 import { particleMat, puff, skid, skidLast, stepParts } from '../fx/particles.js';
 import { band, beep, glideTo, synth, thump } from '../audio/audio.js';
 import { RAMP_HEIGHT, RAMP_LEN } from '../world/ramps.js';
@@ -190,6 +191,8 @@ export function visuals(dt) {
     player.pitch,
     player.tilt,
   );
+  player.car.b.position.y = player.squash || 0;
+  showLanding();
   spinWheels(
     player.car,
     player.vf,
@@ -250,6 +253,7 @@ export function visuals(dt) {
       (player.so > 0 ||
         (player.drift && abs(player.slip) > 0.1) ||
         (player.brk && player.vf > 28) ||
+        player.scrape > 0 ||
         (inMud() && player.vf > 4));
   for (let w = 0; w < 2; w++) {
     const q = w ? 0.86 : -0.86,

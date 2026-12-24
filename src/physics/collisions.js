@@ -3,15 +3,18 @@ import { abs, clamp, cos, hypot, lerp, max, min, randRange, rnd, sign, sin, vec3
 import { ROAD_HALF } from '../config/data.js';
 import { deltaS, tanX, tanZ, trackAt, trackPoints, wrapS } from '../world/track.js';
 import {
+  KICK,
   cutEdge,
   cutIndex,
   cutPath,
   inMouth,
+  kickerAt,
   projectCut,
   roadAt,
   roadFrame,
   sameRoad,
   shortcut,
+  surface,
 } from '../world/shortcut.js';
 import { monotoneCurve } from '../cars/model.js';
 import { puff } from '../fx/particles.js';
@@ -642,6 +645,23 @@ function bounce(A, nx, nz, s, pen) {
     bankDrift(true);
   }
 }
+/* rampas: por el frente se suben; por los lados y por detrás son una pared */
+export function playerKickers(kick) {
+  if (player.air) return;
+  const k = kickerAt(player.x, player.z, 1);
+  if (!k || k.y - kick < 0.55) return;
+  const A = playerBody(bodyTmpA),
+    side = KICK.half + 1 - abs(k.b),
+    back = KICK.len + 1 - k.a,
+    r = k.k,
+    /* hacia adentro de la rampa */
+    [nx, nz, pen] = back < side ? [-r.sin, -r.cos, back] : [r.cos * sign(k.b), -r.sin * sign(k.b), side];
+  contact.x = player.x + nx;
+  contact.z = player.z + nz;
+  A.tx = -nz;
+  A.tz = nx;
+  bounce(A, nx, nz, 1, min(pen, 0.5));
+}
 /* borde del canal: no es un muro. Sin impulso para saltarlo, el carro se queda sin fuerza y vuelve a bajar */
 function rollBack(nx, nz, s, pen) {
   player.x -= nx * s * pen;
@@ -683,7 +703,8 @@ export function mouthWalls() {
     worst = p;
     contact.x = x;
     contact.z = z;
-    rim = pc <= pm && cutPath.bank[cornerAt.ci] > 0.98;
+    /* adentro del canal la pared es igual en todas partes: se sube y se baja, nunca choca */
+    rim = pc <= pm && !joined && surface == 'canal';
     if (pm < pc) {
       side = sign(dm);
       tx = rx;
@@ -777,6 +798,11 @@ export function flyThrough() {
 export function agentSolids(a) {
   if (!a.cut) return;
   const A = agentBody(bodyTmpB, a);
+  const k = a.air ? null : kickerAt(A.x, A.z, 1.1);
+  if (k && k.y > 0.4) {
+    a.d -= 0.3;
+    a.v *= 0.995;
+  }
   const y = a.car.g.position.y;
   for (const o of solidsNear(A.x, A.z)) {
     if (o.off || o.y1 < y || o.y0 > y + 1.6) continue;

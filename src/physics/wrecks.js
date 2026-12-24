@@ -33,7 +33,7 @@ import { bigMessage, popup } from '../game/session.js';
 import { backIn, chargeNitro, onTakedown } from '../ai/rivals.js';
 import { contact, corners, crunch } from './collisions.js';
 import { floorAt, hitWorld, soundFalloff } from './world.js';
-import { addDent, bankDrift, cleanPaint, damagePlayer, sparkColor, sparks } from './player.js';
+import { addDent, bankDrift, cleanPaint, damagePlayer, impact, sparkColor, sparks } from './player.js';
 import { radioLine } from '../story/story.js';
 import { camLook, camPos } from '../render/camera.js';
 import { firstBlock, insideSomething, placeAhead, roomAt } from '../render/cameraGuard.js';
@@ -495,7 +495,8 @@ export function startShot(k, a) {
   shot = {
     k,
     t: 0,
-    T: k == 'hit' ? 3.5 : player.leap ? 3.6 : 2.1,
+    /* el salto a la autopista: un respiro en cámara lenta y de vuelta atrás del carro, para apuntar la caída */
+    T: k == 'hit' ? 3.5 : player.leap ? 1.7 : 2.1,
     a,
     side: sign((k == 'hit' ? a.d - player.d : -player.d) || 1),
     cool: k == 'hit' ? 6 : 4,
@@ -541,7 +542,7 @@ export function updateTimeScale(dt) {
                 ? 0.42
                 : lerp(0.42, 0.95, (e - 2.5) / 1)
           : player.leap
-            ? 0.5
+            ? 0.42
             : 0.3;
   }
   if (!shot.k && game.state == 'run' && game.mode == 'chase' && !game.autopilot) {
@@ -557,6 +558,11 @@ export function updateTimeScale(dt) {
       if (game.busted < 0.1) game.panicTime = 0;
     }
   } else game.panicTime = 0;
+  /* al pegar contra el piso el mundo se frena un instante: eso es lo que da peso */
+  if (game.hitstop > 0) {
+    game.hitstop -= dt;
+    t = min(t, 0.12);
+  }
   game.timeScale = t < game.timeScale ? t : min(t, game.timeScale + dt * 4);
   return game.timeScale;
 }
@@ -703,7 +709,10 @@ export function crashCamera(dt) {
   const q = game.shake * 0.12;
   cam.position.set(camPos.x + shiver(q), camPos.y + shiver(q), camPos.z + shiver(q));
   cam.up.set(nx * 0.05 * s.side, 1, nz * 0.05 * s.side);
-  cam.fov = (hit ? lerp(52, 40, e) : 50) * (W < H ? 1.35 : 1);
+  /* el que viene volando desde el canal está lejos: se acerca con el lente */
+  const lens =
+    player.leap && !hit ? clamp((50 * 11) / cam.position.distanceTo(p), 17, 50) : hit ? lerp(52, 40, e) : 50;
+  cam.fov = lens * (W < H ? 1.35 : 1);
   cam.lookAt(camLook);
   cam.updateProjectionMatrix();
 }
@@ -711,6 +720,7 @@ export function land() {
   /* en el atajo un metro de `s` no es un metro de camino: se mide el salto por el aire */
   const m = player.cut ? hypot(player.x - player.jx, player.z - player.jz) : deltaS(player.s - player.js),
     v = min(1, abs(player.vy) * 0.09);
+  impact(abs(player.vy) / 19 + (player.cut ? 0.25 : 0));
   player.vy = 0;
   game.shake = max(game.shake, v);
   thump(240, v, 0.4);

@@ -28,6 +28,7 @@ export function placeCar(p, s, d, cut = false) {
   const o = roadAt(cut, s, d, atA);
   p.cut = cut;
   p.leap = null;
+  p.kick = p.squash = p.squashV = p.loose = p.scrape = 0;
   p.ci = o.ci;
   p.x = o.x;
   p.y = o.y;

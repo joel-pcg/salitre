@@ -561,6 +561,8 @@ const canalRun = (page, route, amb = 'tarde') =>
       S.agents.length = 0;
       S.bot.route = route;
       S.bot.pick = undefined;
+      S.bot.ramp = -1; // aquí se mide el canal completo
+      S.bot.jump = undefined;
       window.put(S.cut.s0 - 150, 60);
       const start = S.P.prog,
         length = S.cut.s1 - S.cut.s0 + 260;
@@ -737,7 +739,10 @@ test('en cámara lenta ningún carro ni pilar atraviesa la cámara', async ({ pa
 
 // ---------- Subir la pared del canal ----------
 
-/** Cruza el canal hacia una pared con cierta velocidad de lado (positiva: hacia la autopista). */
+/**
+ * Cruza el canal hacia una pared con cierta velocidad de lado (positiva: hacia la autopista). Dura dos
+ * segundos escasos, subir y bajar: más adelante, sin nadie al volante, puede dar con una rampa y volar.
+ */
 const climb = (page, side, s = 1240) =>
   page.evaluate(
     ([side, s]) => {
@@ -753,12 +758,13 @@ const climb = (page, side, s = 1240) =>
       P.h -= turn; // hacia la derecha es +d
       Object.assign(P, { vx: Math.sin(P.h) * 58, vz: Math.cos(P.h) * 58, vf: 58 });
       const r = { top: 0, reach: 0, flew: false, jump: 0, step: 0, landed: null, damage: 0 };
-      for (let i = 0; i < 80 * 6; i++) {
+      for (let i = 0; i < 150; i++) {
         const { x, z, prog } = P;
         S.step(0.0125);
         r.step = Math.max(r.step, Math.hypot(P.x - x, P.z - z));
         r.jump = Math.max(r.jump, Math.abs(P.prog - prog));
         r.flew ||= !!P.leap;
+        if (i < 90) r.hit = !!P.cutHit; // después ya nadie maneja, y hay pilares
         if (P.cut) {
           r.top = Math.max(r.top, P.y - base);
           r.reach = Math.max(r.reach, Math.abs(P.d));
@@ -787,26 +793,113 @@ test('la pared del canal se sube, y con poco impulso el carro vuelve a bajar', a
   }
 });
 
-test('con impulso se salta el borde y se cae en la autopista, mirando para adelante', async ({ page }) => {
+test('la pared responde igual en todo el canal: se sube y se baja, sin chocar ni salir volando', async ({
+  page,
+}) => {
   await openTrack(page, 'la');
-  for (const s of [1000, 1240, 1480]) {
-    const r = await climb(page, 17, s);
-    expect(r.flew).toBe(true);
-    expect(r.landed.cut).toBe(false);
-    expect(Math.abs(r.landed.d)).toBeLessThan(8);
-    expect(r.landed.speed).toBeGreaterThan(35);
-    // se vuela, no se teletransporta, y no se gana ni se pierde vuelta
-    expect(r.step).toBeLessThan(1.6);
-    expect(r.jump).toBeLessThan(2.5);
+  for (const s of [890, 1036, 1240, 1530])
+    for (const side of [16, -18]) {
+      const r = await climb(page, side, s);
+      expect(r.flew).toBe(false);
+      expect(r.cut).toBe(true);
+      expect(r.hit).toBe(false);
+    }
+});
+
+// ---------- Rampas del canal ----------
+
+/** Toma la rampa `n` a cierta velocidad, con el volante hacia `steer` durante el vuelo. */
+const ramp = (page, n, speed, steer = 0) =>
+  page.evaluate(
+    ([n, speed, steer]) => {
+      const S = window.SALITRE,
+        P = S.P,
+        K = S.kickers[n],
+        key = (code, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code }));
+      S.sel.amb = 'tarde';
+      window.begin({ mode: 'time' });
+      S.agents.length = 0;
+      S.props.length = 0;
+      S.putInCut(K.s - 30, K.d);
+      Object.assign(P, { vx: Math.sin(P.h) * speed, vz: Math.cos(P.h) * speed, vf: speed });
+      const r = { flew: false, top: 0, step: 0, jump: 0, from: 0, hits: 0, bounce: 0, squash: 0 };
+      let landed = -1;
+      const shake0 = () => S.shake;
+      for (let i = 0; i < 80 * 7; i++) {
+        const { x, z, prog } = P,
+          flying = !!P.leap;
+        S.step(0.0125);
+        r.step = Math.max(r.step, Math.hypot(P.x - x, P.z - z));
+        r.jump = Math.max(r.jump, Math.abs(P.prog - prog));
+        if (P.leap && !flying) {
+          r.flew = true;
+          r.from = P.s;
+          if (steer) key(steer > 0 ? 'KeyD' : 'KeyA', true);
+        }
+        if (P.leap) r.top = Math.max(r.top, P.hy);
+        if (flying && !P.leap) {
+          key('KeyD', false);
+          key('KeyA', false);
+          Object.assign(r, { cut: !!P.cut, d: P.d, reach: P.s - r.from, speed: P.vf, shake: shake0() });
+          landed = i;
+        }
+        if (landed >= 0) {
+          r.bounce = Math.max(r.bounce, P.hy || 0);
+          r.squash = Math.max(r.squash, Math.abs(P.squash || 0));
+          if (i > landed + 60) break;
+        }
+      }
+      key('KeyD', false);
+      key('KeyA', false);
+      r.stillCut = !!P.cut;
+      r.out = S.outsideRoad();
+      r.knocked = [...new Set([...S.CG.values()].flat())].filter((o) => o.off).length;
+      return r;
+    },
+    [n, speed, steer],
+  );
+
+test('las rampas del canal te sacan a la autopista, y más rápido es más lejos', async ({ page }) => {
+  await openTrack(page, 'la');
+  for (const n of [0, 1]) {
+    const slow = await ramp(page, n, 42),
+      fast = await ramp(page, n, 66);
+    for (const r of [slow, fast]) {
+      expect(r.flew).toBe(true);
+      expect(r.cut).toBe(false);
+      expect(Math.abs(r.d)).toBeLessThan(8);
+      expect(r.step).toBeLessThan(1.6);
+      expect(r.jump).toBeLessThan(2.5);
+      // el pasillo de vuelo está despejado: no se tumba nada
+      expect(r.knocked).toBe(0);
+    }
+    expect(fast.reach).toBeGreaterThan(slow.reach + 30);
   }
 });
 
-test('por la pared contraria a la autopista no se sale del canal', async ({ page }) => {
+test('en el aire se elige carril', async ({ page }) => {
   await openTrack(page, 'la');
-  const r = await climb(page, -18);
+  const left = await ramp(page, 0, 60, -1),
+    right = await ramp(page, 0, 60, 1);
+  expect(right.d).toBeGreaterThan(left.d + 5);
+  expect(Math.abs(left.d)).toBeLessThan(8);
+  expect(Math.abs(right.d)).toBeLessThan(8);
+});
+
+test('la rampa muy lenta no alcanza: se cae de vuelta en el canal', async ({ page }) => {
+  await openTrack(page, 'la');
+  const r = await ramp(page, 0, 22);
   expect(r.flew).toBe(false);
-  expect(r.cut).toBe(true);
-  expect(r.top).toBeGreaterThan(3);
+  expect(r.stillCut).toBe(true);
+  expect(r.out).toBeLessThan(0.3);
+});
+
+test('la caída pega: rebota, comprime la suspensión y sacude', async ({ page }) => {
+  await openTrack(page, 'la');
+  const r = await ramp(page, 0, 62);
+  expect(r.shake).toBeGreaterThan(1);
+  expect(r.bounce).toBeGreaterThan(0.1);
+  expect(r.squash).toBeGreaterThan(0.08);
 });
 
 test('en pleno vuelo no se atraviesan faroles ni palmas: se caen', async ({ page }) => {
@@ -817,10 +910,10 @@ test('en pleno vuelo no se atraviesan faroles ni palmas: se caen', async ({ page
     window.begin({ mode: 'time' });
     S.agents.length = 0;
     S.props.length = 0;
-    S.putInCut(1240, 0);
-    P.h -= Math.atan2(17, 58);
+    const K = S.kickers[0];
+    S.putInCut(K.s - 30, K.d);
     Object.assign(P, { vx: Math.sin(P.h) * 58, vz: Math.cos(P.h) * 58, vf: 58 });
-    for (let i = 0; i < 400 && !(P.leap && P.leap.t > 1); i++) S.step(0.0125);
+    for (let i = 0; i < 400 && !(P.leap && P.leap.t > 0.8); i++) S.step(0.0125);
     // se planta un farol justo en el camino del vuelo
     const pole = [...new Set([...S.CG.values()].flat())].find((o) => o.k === 'farol' && !o.off),
       x = P.x + P.vx * 0.2,

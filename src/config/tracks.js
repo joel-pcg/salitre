@@ -241,11 +241,16 @@ const la = {
     ],
     /* cada puente deja un lado bueno (`lane`) y otro que se paga caro */
     bridges: [
-      { s: 1096, piers: [-3.4, 6.2], lane: 1.6 },
+      { s: 1128, piers: [-5.4, 4.2], lane: -0.8 },
       { s: 1376, piers: [0], lane: -4.4 },
       { s: 1640, piers: [-6.2, 2.4], lane: -1.8 },
     ],
     flow: 3.4,
+    /* rampas que sacan a la autopista: `s` donde empiezan, `d` su centro y `turn` cuánto miran hacia la vía */
+    kickers: [
+      { s: 1012, d: 3.5, turn: 0.2 },
+      { s: 1476, d: 3.5, turn: 0.2 },
+    ],
   },
   /* tarde de esmog: durazno abajo, lila arriba */
   light: {
