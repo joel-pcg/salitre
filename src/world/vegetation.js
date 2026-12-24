@@ -414,8 +414,10 @@ const tint = (a, b) => color3(a).lerp(color3(b), rnd()),
       f < 6 ? 1 : f < 14 ? 0.92 : 0.7,
     ]);
   for (let f = 0; f < 6; f++) F2.push([f * 1.05 + 0.4, -1.15, randRange(2.2, 2.9), 0.8]);
-  const ms = [];
-  for (let i = 0; i < TRACK_N; i += 8)
+  const ms = [],
+    /* las pistas con `zones` plantan sus propias palmas y árboles; el pasto y las matas son de todas */
+    own = !!track.zones;
+  for (let i = own ? TRACK_N : 0; i < TRACK_N; i += 8)
     for (const s of [-1, 1])
       if (isUrban(i) ? abs(deltaS(i * STEP)) > 16 : rnd() < 0.07) {
         const o = trackAt(
@@ -441,7 +443,7 @@ const tint = (a, b) => color3(a).lerp(color3(b), rnd()),
           ),
         );
       }
-  for (let i = 0; i < 260; i++) {
+  for (let i = own ? 260 : 0; i < 260; i++) {
     const x = randRange(...track.beach.x),
       z = randRange(...track.beach.z),
       q = ground(x, z);
@@ -594,7 +596,7 @@ const tint = (a, b) => color3(a).lerp(color3(b), rnd()),
     G[t * 2 + ((rnd() * 2) | 0)].push(e);
     all.push(e);
   }
-  for (let i = urbanStart; i < TRACK_N + urbanEnd; i += 26)
+  for (let i = own ? Infinity : urbanStart; i < TRACK_N + urbanEnd; i += 26)
     if (rnd() < 0.55) {
       const o = trackAt(i * STEP + 9, -(ROAD_HALF + 6.2), atA),
         e = E(matrix4(o.x, o.y, o.z, 0, randRange(0, 6), 0, 0.72, 0.8, 0.72), color3('#fff'));
@@ -622,10 +624,12 @@ const tint = (a, b) => color3(a).lerp(color3(b), rnd()),
       vertexColors: true,
     }),
     b1 = [],
-    b2 = [];
+    b2 = [],
+    /* la terraza del mirador está pavimentada */
+    paved = (i, s) => own && s < 0 && i * STEP > track.zones.terrace[0] && i * STEP < track.zones.terrace[1];
   for (let i = 0; i < TRACK_N; i += 2)
     for (const s of [-1, 1]) {
-      if (rnd() < (isUrban(i) ? 0.9 : 0.3)) continue;
+      if (rnd() < (isUrban(i) ? 0.9 : 0.3) || paved(i, s)) continue;
       const o = trackAt(i * STEP, s * (isUrban(i) ? ROAD_HALF + 7.5 : randRange(11, 18)), atA),
         k = randRange(0.7, 1.6);
       const y = isUrban(i) ? o.y + 0.1 : ground(o.x, o.z).y + 0.1;
@@ -641,12 +645,13 @@ const tint = (a, b) => color3(a).lerp(color3(b), rnd()),
       s = rnd() < 0.5 ? -1 : 1,
       o = trackAt(k * STEP, s * randRange(18, 75), atA),
       q = ground(o.x, o.z);
-    if (q.n.r < 16 || q.y < 3 || fbm2(o.x * 0.03, o.z * 0.03 + 5) < 0.46) continue;
+    if (q.n.r < 16 || q.y < 3 || (paved(k, s) && q.n.r < 30) || fbm2(o.x * 0.03, o.z * 0.03 + 5) < 0.46)
+      continue;
     const e = randRange(0.8, 2.1);
     b1.push(
       E(
         matrix4(o.x, q.y + 0.05, o.z, 0, randRange(0, 6), 0, e, e * randRange(0.7, 1.1), e),
-        tint('#f2f6d8', '#c9b878'),
+        own ? tint('#fff0b8', '#c4a366').multiplyScalar(1.7) : tint('#f2f6d8', '#c9b878'),
       ),
     );
   }
@@ -723,13 +728,13 @@ const tint = (a, b) => color3(a).lerp(color3(b), rnd()),
       s = rnd() < 0.5 ? -1 : 1,
       o = trackAt(k * STEP + randRange(-2, 2), s * (ROAD_HALF + 1 + rnd() ** 1.4 * 21), atA),
       d = nearestTrack(o.x, o.z);
-    if (d.r < ROAD_HALF + 0.95) continue;
+    if (d.r < ROAD_HALF + 0.95 || paved(k, s)) continue;
     const y = d.r < ROAD_HALF + 8 ? trackPoints[d.k].y - 0.03 - (d.r - ROAD_HALF) * 0.09 : ground(o.x, o.z).y,
       q = randRange(0.65, 1.6);
     gl0.push(
       E(
         matrix4(o.x, y - 0.04, o.z, 0, randRange(0, 6), 0, q, q * randRange(0.7, 1.3), q),
-        tint('#f4ffd0', '#e8cf8a'),
+        own ? tint('#ffe9a6', '#e0b463').multiplyScalar(2) : tint('#f4ffd0', '#e8cf8a'),
       ),
     );
   }
