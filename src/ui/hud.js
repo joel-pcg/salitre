@@ -27,6 +27,7 @@ export function hud(dt) {
   const k = abs(player.vf) * 3.6;
   $('kmh').textContent = Math.round(k);
   $('arc').setAttribute('stroke-dasharray', min(1, k / 330) * 386 + ' 600');
+  $('touch').style.setProperty('--n', player.nitro | 0);
   $('narc').setAttribute('stroke-dasharray', (player.nitro / 100) * 316 + ' 600');
   $('gear').textContent = player.vf < -0.5 ? 'R' : gear;
   $('pos').innerHTML =

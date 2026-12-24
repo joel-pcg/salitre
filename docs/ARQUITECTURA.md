@@ -46,6 +46,10 @@ Para sumar una pista, agrega su ficha a `TRACKS`. No metas coordenadas de una pi
 
 Los choques, saltos y trompos se filman desde el medio de la vía, donde pasan carros. `render/cameraGuard.js` sabe qué ocupa cada punto. `crashCamera`, en `physics/wrecks.js`, tiene una lista de tomas y usa la primera libre desde donde se vea al protagonista. Si viene un carro, sube para que pase por debajo; si no alcanza, corta a otra toma en vez de cruzar por dentro.
 
+## El teléfono
+
+`game/phone.js` lee la inclinación (`deviceorientation`) y la convierte en volante con `tilt`. Usa hacia dónde queda «arriba» y no la brújula. El centro es como esté el teléfono al arrancar. El permiso solo se puede pedir al tocar un botón; mientras contesta, o si el teléfono está de pie, `game.hold` detiene el juego. Sin permiso o sin sensor salen las flechas. `game/input.js` decide cuándo el freno derrapa. La inclinación solo funciona en `https` o en `localhost`.
+
 ## Coordenadas de pista
 
 Casi todo se ubica con dos números en vez de `x, z`:

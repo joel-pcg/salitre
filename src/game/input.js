@@ -7,6 +7,7 @@ import { player } from './state.js';
 import { placeCar, popup } from './session.js';
 import { showPanel } from './rules.js';
 import { botDrive, setAutopilot } from '../ai/autopilot.js';
+import { tilt } from './phone.js';
 
 /* ---------- Entrada ---------- */
 const keys = {},
@@ -63,15 +64,26 @@ document.querySelectorAll('#touch button').forEach((b) => {
   b.onpointerup = b.onpointercancel = b.onpointerleave = f(0);
 });
 const padRest = {};
+let sliding = false;
 export function input() {
   if (shot.k == 'hit') return botDrive();
   let s =
       (keys.KeyD || keys.ArrowRight || touch0.R ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch0.L ? 1 : 0),
     g = keys.KeyW || keys.ArrowUp ? 1 : 0,
     b = keys.KeyS || keys.ArrowDown || touch0.B ? 1 : 0,
-    h = !!(keys.Space || touch0.H),
+    h = !!keys.Space,
     n = !!(keys.ShiftLeft || keys.ShiftRight || touch0.N);
-  if (!$('touch').hidden && !b) g = 1;
+  if (!$('touch').hidden) {
+    s ||= tilt() ?? 0;
+    /* no hay botón de derrape: frenar doblando suelta la cola, y sigue así hasta soltar el freno */
+    if (!touch0.B) sliding = false;
+    else if (abs(s) > 0.4 && player.vf > 15) sliding = true;
+    if (sliding) {
+      h = true;
+      b = 0.45; // el freno sigue frenando, sin clavarlo
+    }
+    if (!b || sliding) g = 1;
+  }
   let gp = null;
   try {
     gp = [...(navigator.getGamepads?.() || [])].find((q) => q && q.mapping == 'standard');

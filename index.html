@@ -12,6 +12,12 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;1,700;1,800&display=swap"
     />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icono-180.png" />
+    <meta name="theme-color" content="#10282f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="stylesheet" href="/src/styles/main.css" />
   </head>
   <body>
@@ -166,17 +172,28 @@
       <div id="msg" role="status"></div>
       <div id="pop"></div>
       <div id="touch" hidden>
-        <button data-k="L" style="left: 18px; bottom: 28px" aria-label="Izquierda">Izq</button>
-        <button data-k="R" style="left: 108px; bottom: 28px" aria-label="Derecha">Der</button>
-        <button data-k="B" style="right: 108px; bottom: 28px">Freno</button>
-        <button data-k="H" style="right: 18px; bottom: 28px">Drift</button>
-        <button data-k="N" style="right: 18px; bottom: 118px; border-color: #2fd6c3">Nitro</button>
+        <button data-k="L" aria-label="Izquierda">Izq</button>
+        <button data-k="R" aria-label="Derecha">Der</button>
+        <button data-k="B">Freno</button>
+        <button data-k="N">Nitro</button>
       </div>
       <div id="pbtn">
         <button id="botb">Que maneje Cocuyo</button>
         <button id="pb2">Pausa</button>
       </div>
       <div id="bott" hidden>Cocuyo al volante</div>
+    </div>
+
+    <div id="gira" hidden>
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <rect x="42" y="18" width="36" height="64" rx="7" />
+        <path d="M20 74c4 18 20 30 40 30m-9-9 10 9-9 9" />
+      </svg>
+      <h2>Gira tu teléfono</h2>
+      <p>Salitre se juega acostado. Si la pantalla no gira, quítale el bloqueo de rotación.</p>
+      <button class="go" id="girar" hidden>Ponerlo acostado</button>
+      <button class="alt" id="depie">Jugar de pie</button>
+      <p id="inicio" hidden>Para jugar a pantalla completa: Compartir y «Agregar a inicio».</p>
     </div>
 
     <div id="panel" hidden>

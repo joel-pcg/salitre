@@ -54,7 +54,9 @@ export function camera(dt) {
     cam.up.set(0, 1, 0);
     cam.fov = 48;
     cam.lookAt(player.x, player.y + 0.75, player.z);
-    cam.setViewOffset(W, H, W > 700 ? -min(210, W * 0.17) : 0, W > 700 ? 0 : H * 0.2, W, H);
+    /* corre el carro hacia donde no está el panel; en un teléfono acostado el panel es más ancho */
+    const side = H < 500 && W > H ? W * 0.31 : W > 700 ? min(210, W * 0.17) : 0;
+    cam.setViewOffset(W, H, -side, side ? 0 : H * 0.2, W, H);
     return;
   }
   if (shot.k) {

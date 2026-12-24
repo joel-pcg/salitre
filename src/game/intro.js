@@ -1,3 +1,4 @@
+import { teach } from './phone.js';
 import { game } from '../core/game.js';
 import { $, cos, floor, lerp, min, sin } from '../core/util.js';
 import { CARS } from '../config/data.js';
@@ -47,6 +48,7 @@ export function introEnd() {
   game.messageTime = game.popupTime = 0;
   $('hud').classList.remove('lento');
   $('msg').textContent = $('pop').textContent = '';
+  teach();
 }
 export function camIntro() {
   const g = (introAgent ? introAgent.car : player.car).g,

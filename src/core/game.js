@@ -13,6 +13,7 @@ export const game = {
   state: 'menu',
   mode: 'race', // 'race' | 'chase' | 'time' | 'follow'
   paused: false,
+  hold: false, // el teléfono está de pie o contestando un permiso (game/phone.js)
   autopilot: false,
   time: 0, // reloj del mundo, en segundos
   raceTime: 0,

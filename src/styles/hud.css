@@ -116,6 +116,46 @@
 #touch {
   inset: 0;
 }
+/* teléfono: freno bajo el pulgar izquierdo, nitro bajo el derecho. Sin inclinación, las flechas van a la izquierda */
+#touch {
+  --b: clamp(82px, 27vh, 108px);
+  --side: max(22px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+#touch button {
+  width: var(--b);
+  height: var(--b);
+  bottom: max(20px, env(safe-area-inset-bottom));
+}
+#touch [data-k='B'] {
+  left: var(--side);
+  border-color: #ff5b45cc;
+}
+#touch [data-k='N'] {
+  right: var(--side);
+  border-color: transparent;
+}
+/* el borde del nitro es su carga */
+#touch [data-k='N']::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  background: conic-gradient(var(--agua) calc(var(--n, 0) * 1%), #10282f99 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+}
+#touch:not(.flechas) :is([data-k='L'], [data-k='R']) {
+  display: none;
+}
+#touch.flechas [data-k='L'] {
+  left: var(--side);
+}
+#touch.flechas [data-k='R'] {
+  left: calc(var(--side) + var(--b) + 14px);
+}
+#touch.flechas [data-k='B'] {
+  left: auto;
+  right: calc(var(--side) + var(--b) + 18px);
+}
 #hud::before,
 #hud::after {
   content: '';
@@ -197,17 +237,57 @@
   }
 }
 @media (pointer: coarse) {
-  #gauge {
-    width: 140px;
-    height: 120px;
-    bottom: auto;
-    top: 150px;
-  }
   #pbtn {
-    top: 0;
+    top: max(0px, env(safe-area-inset-top));
     bottom: auto;
   }
   #heat {
-    top: 44px;
+    top: 52px;
+  }
+  #map {
+    width: 104px;
+    height: 84px;
+  }
+  #gauge {
+    width: 112px;
+    height: 96px;
+    bottom: auto;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #pos {
+    font-size: 48px;
+  }
+  #pop {
+    top: 44%;
+    font-size: 24px;
+  }
+  /* al lado del mapa, para que el nitro quede libre */
+  #gauge {
+    top: 46px;
+    right: calc(max(18px, env(safe-area-inset-right)) + 112px);
+  }
+  #bott {
+    top: 138px;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  #gauge {
+    top: 150px;
+  }
+  #pbtn {
+    top: auto;
+    bottom: 8px;
+  }
+  #touch button {
+    bottom: 72px;
+  }
+  #touch {
+    --b: 78px;
+    --side: 14px;
+  }
+  #touch.flechas [data-k='B'] {
+    right: var(--side);
+    bottom: 164px;
   }
 }

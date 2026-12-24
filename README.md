@@ -30,7 +30,7 @@ Abre la dirección que sale en la terminal.
 | T | Que maneje el piloto automático |
 | V | Prender o apagar la cámara de choques |
 
-También funciona con control y con pantalla táctil.
+También funciona con control y en el teléfono. Ahí se juega acostado: acelera solo, doblas inclinando el teléfono y en la pantalla quedan el freno y el nitro. Si frenas mientras doblas, el carro derrapa. En iPhone, para verlo a pantalla completa, agrégalo a la pantalla de inicio.
 
 ## Qué trae
 

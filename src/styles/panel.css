@@ -45,3 +45,100 @@
   border-radius: 3px;
   font-weight: 600;
 }
+/* aviso de girar el teléfono */
+#gira {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px;
+  background: #10282ff2;
+  text-align: center;
+}
+#gira svg {
+  width: 132px;
+  fill: none;
+  stroke: var(--agua);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#gira rect {
+  transform-origin: 60px 50px;
+  animation: girar 2.4s ease-in-out infinite;
+}
+@keyframes girar {
+  0%,
+  25% {
+    transform: none;
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+#gira h2 {
+  margin: 0;
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 800;
+  font-style: italic;
+}
+#gira p {
+  margin: 0;
+  max-width: 300px;
+}
+#gira button {
+  width: min(300px, 100%);
+  margin: 0;
+}
+#gira .alt {
+  background: #ffffff18;
+  border-radius: 3px;
+  font-weight: 600;
+}
+#inicio {
+  font-size: 16px;
+  color: var(--sun);
+}
+@media (max-height: 500px) {
+  #panel {
+    padding: 10px;
+  }
+  #panel > div {
+    width: min(640px, 100%);
+    padding: 14px 20px;
+    touch-action: pan-y;
+    display: grid;
+    grid-template: auto auto 1fr / 1fr 210px;
+    gap: 0 24px;
+    align-items: start;
+  }
+  #panel h2 {
+    grid-column: 1 / 3;
+  }
+  #panel table {
+    grid-row: 2 / 4;
+  }
+  #panel :is(.go, .alt) {
+    grid-column: 2;
+    margin-top: 0;
+  }
+  #panel .alt {
+    margin-top: 8px;
+  }
+  #panel h2 {
+    font-size: 32px;
+    margin-bottom: 4px;
+  }
+  #panel td {
+    padding: 2px 0;
+  }
+  #panel table {
+    font-size: 18px;
+  }
+}

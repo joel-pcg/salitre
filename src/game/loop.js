@@ -482,12 +482,13 @@ export function frame(t) {
   const raw = t - game.lastFrame;
   game.lastFrame = t;
   const dt = clamp(raw / 1000, 0.001, 0.05);
-  if (!game.paused) {
+  const still = game.paused || game.hold;
+  if (!still) {
     advance(dt);
     probeStep();
   }
   sound(dt);
-  if ((game.paused && t % 500 < raw) || !game.paused) draw();
+  if ((still && t % 500 < raw) || !still) draw();
   if (raw < 200) frameAvg += (raw - frameAvg) * 0.03;
   frameTimer += raw;
   if (frameTimer > 2500) {

@@ -16,6 +16,7 @@ import { canReplay } from './replay.js';
 import { resetWorld } from '../physics/world.js';
 import { fails, storyMenu } from '../story/story.js';
 import { bot, setAutopilot } from '../ai/autopilot.js';
+import { keepAwake, showControls, teach } from './phone.js';
 import { renderMenu } from '../ui/menu.js';
 
 export function placeCar(p, s, d, cut = false) {
@@ -198,7 +199,9 @@ export function startRace() {
   $('panel').hidden = true;
   $('hud').hidden = false;
   $('heat').hidden = game.mode != 'chase' && game.mode != 'follow';
-  $('touch').hidden = !matchMedia('(pointer:coarse)').matches;
+  showControls();
+  keepAwake(true);
+  if (game.state == 'count') teach();
   $('msg').textContent = '';
   $('pop').textContent = '';
   skidPositions.fill(0);
@@ -217,6 +220,7 @@ export function openMenu() {
     return;
   }
   setAutopilot(false);
+  keepAwake(false);
   game.state = 'menu';
   $('story').hidden = $('cine').hidden = true;
   game.paused = false;
