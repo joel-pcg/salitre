@@ -926,3 +926,48 @@ test('en pleno vuelo no se atraviesan faroles ni palmas: se caen', async ({ page
   expect(r.off).toBe(true);
   expect(r.flying).toBe(true);
 });
+
+test('el carro no se hunde en las paredes ni en las rampas del canal', async ({ page }) => {
+  await openTrack(page, 'la');
+  const worst = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P;
+    // puntos de abajo de la carrocería contra la altura del concreto justo ahí
+    const sunk = () => {
+      const g = P.car.g;
+      g.updateMatrixWorld(true);
+      const e = g.matrixWorld.elements;
+      let m = 0;
+      for (const x of [-0.9, 0, 0.9])
+        for (const z of [-2.1, -1.3, 0, 1.3, 2.1]) {
+          const y = 0.2,
+            f = S.cutFloor(e[0] * x + e[4] * y + e[8] * z + e[12], e[2] * x + e[6] * y + e[10] * z + e[14]);
+          if (f != null) m = Math.max(m, f - (e[1] * x + e[5] * y + e[9] * z + e[13]));
+        }
+      return m;
+    };
+    let worst = 0;
+    for (const s of [900, 1240, 1530])
+      for (const [side, v] of [
+        [4, 50],
+        [14, 58],
+        [25, 35],
+        [-12, 55],
+        [-20, 40],
+      ]) {
+        window.begin({ mode: 'time' });
+        S.agents.length = 0;
+        S.props.length = 0;
+        S.putInCut(s, 0);
+        P.h -= Math.atan2(side, v);
+        Object.assign(P, { vx: Math.sin(P.h) * v, vz: Math.cos(P.h) * v, vf: v });
+        for (let i = 0; i < 150; i++) {
+          S.step(0.0125);
+          S.visuals(0.0125);
+          if (P.cut && !P.air) worst = Math.max(worst, sunk());
+        }
+      }
+    return worst;
+  });
+  expect(worst).toBeLessThan(0.08);
+});

@@ -19,6 +19,7 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - [x] T4 (S5, S1) el canal. Ruta: inline. Piloto: gana 0.97 s en seco, pierde 0.37 s con lluvia (premio 30% nitro). 100,800 pasos al azar sin salirse; 3 partidas completas. Isla: 0 objetos movidos
 - [x] T7 (S8) la pared del canal como rampa. Ruta: inline. Piloto por el canal: gana 0.77 s en seco, pierde 0.28 s con lluvia
 - [x] T8 (S8) rampas, control en el aire y caída pesada. Ruta: inline. Seco, contra la autopista: canal entero 0.76 s mejor, rampa 2 0.66 s mejor, rampa 1 0.25 s peor
+- [x] T9 (S8) carro apoyado en sus cuatro ruedas y sombra de caída. Ruta: inline. Hundimiento máximo en la pared: de 172 cm a 0
 - [ ] T5 (S6) la ciudad
 - [ ] T6 (S7) lluvia, ajustes y publicar
 
@@ -29,3 +30,4 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - L4 (2026-12-24) Pedido: "deberias ajustar la camara para que no traspase ningun objeto cuando llega el momento de hace el slow motion ya sea por salto o por chocar uno cualquiera". Medido con rayos contra la geometría: antes 9 de 688 cuadros con problemas; después 0 de 1,021.
 - L5 (2026-12-24) Pedido: "que no haya como un collider con las paredes, sino que pueda como subir por la pared y saltar y caer en la pista de nuevo". Es S8, T7.
 - L6 (2026-12-24) Después de jugarlo: "traspase un letrero y choque con una palma y cai suave no cai como deberia caer [...] cunado entre al canal y de una vez quise saltar me choco y luego en una zona especifica fue que me permitio saltar, quizas debamos en vez de hacer una rampa de la pared poner una rampa especifica en el canal que salte y salga adelante o junto con los demas ya eso depede de como se maneje". Reproducido: saltaba en 940 y 980, no en 860, 900 ni 1020; 17 objetos en el camino del vuelo.
+- L7 (2026-12-24) "ajustar el canal no tiene las phisicas adecuadas como es que el carro puede tener la mitad adentro de la pared si se pega mucho jajjaa hay q arreglar eso. y el circulo deberia ser un tipo de shadow que sale que refleja al vehiculo cayendo". Causa: el carro se apoyaba solo en su centro y se inclinaba al revés que la pared. De paso se corrigió la altura del despegue, que sumaba rampa y talud.

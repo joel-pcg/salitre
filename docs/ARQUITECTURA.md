@@ -64,9 +64,9 @@ Cada pista puede tener un atajo, descrito en su ficha (`shortcut` en `config/tra
 
 Las piezas comunes están en `world/shortcutKit.js`.
 
-La pared del canal se sube y se baja en todo su largo, sin chocar: `cutLift` da la altura, `cutTilt` la inclinación y `cutEdge` hasta dónde llega el jugador.
+La pared del canal se sube y se baja en todo su largo, sin chocar: `cutLift` da la altura, `cutTilt` la inclinación y `cutEdge` hasta dónde llega el jugador. Como ese piso se dobla, el carro no se apoya en su centro: `settle` (`physics/stance.js`) mide el piso bajo cada rueda y bajo los parachoques, y de ahí salen la altura y la inclinación, para el jugador y para los rivales.
 
-Para salir volando están las rampas, `kickers` en la ficha. El vuelo se calcula al despegar (`startLeap`, en `physics/player.js`): la velocidad decide altura y distancia, y el volante elige el carril en el aire. `fx/landing.js` marca dónde se cae. `touchDown` resuelve la caída, limpia o torcida, e `impact` le da el peso: resortes, sacudida, un instante de tiempo frenado, chispas, polvo y sonido. `inFlight` mantiene despejado el pasillo de vuelo. Los rivales no usan las rampas.
+Para salir volando están las rampas, `kickers` en la ficha. El vuelo se calcula al despegar (`startLeap`, en `physics/player.js`): la velocidad decide altura y distancia, y el volante elige el carril en el aire. `fx/landing.js` proyecta donde vas a caer la sombra del carro, con su silueta real: se define al bajar y se pone roja si ahí va a haber otro carro. `touchDown` resuelve la caída, limpia o torcida, e `impact` le da el peso: resortes, sacudida, un instante de tiempo frenado, chispas, polvo y sonido. `inFlight` mantiene despejado el pasillo de vuelo. Los rivales no usan las rampas.
 
 - **Todo sigue contando en `s` de la vía.** Cada punto del atajo sabe a qué metro de la vía equivale. Por eso las posiciones, las vueltas y el radar funcionan sin saber que existe.
 - **`cut` dice por dónde va cada quien.** Si `player.cut` o `a.cut` es verdadero, `d` se mide desde el centro del atajo. Para ubicar algo usa `roadAt(cut, s, d, out)` y para saber dirección, altura y ancho, `roadFrame`.

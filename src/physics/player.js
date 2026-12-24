@@ -49,6 +49,7 @@ import {
 } from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { RAMP_HEIGHT, RAMP_LEN, stepHeight } from '../world/ramps.js';
+import { bentFloor, settle } from './stance.js';
 import { land, startShot, wreck } from './wrecks.js';
 import { isWet, player } from '../game/state.js';
 import { thump } from '../audio/audio.js';
@@ -457,23 +458,22 @@ export function stepPlayer(I, dt) {
       if (vf > 27) startShot('salto');
     } else if (e == 2) land();
   }
-  const tilt = cut && !player.air ? cutTilt(player.ci, player.d) : 0;
-  player.tilt = (player.tilt || 0) + (tilt - (player.tilt || 0)) * min(1, dt * 10);
-  if (cut && kickers.length) {
-    player.y = o.y + (player.kick || 0) + cutLift(player.ci, player.d);
-    if (rideKicker(vf, dt)) return;
+  const bent = bentFloor && cut;
+  if (!bent || player.air) {
+    player.tilt = (player.tilt || 0) * exp(-10 * dt);
+    player.facing = null;
   }
+  /* `player.y` sigue donde se apoyó el carro en el paso anterior: de ahí arranca el vuelo */
+  if (cut && kickers.length && rideKicker(vf, dt)) return;
   const kick = player.kick || 0;
   player.y = o.y + (player.hy || 0) + (cut && !player.air ? cutLift(player.ci, player.d) + kick : 0);
   player.car.sh.visible = !player.air;
-  {
+  if (!bent || player.air) {
     const q = player.air
       ? o.sl + clamp(player.vy / max(vf, 20), -0.16, 0.16)
       : player.hy > 0
         ? o.sl + RAMP_HEIGHT / RAMP_LEN
-        : kick > 0
-          ? o.sl + 0.267 * (kick / KICK.high) ** 0.41
-          : o.sl;
+        : o.sl;
     player.sl +=
       ((player.sl || 0) == player.sl ? q - player.sl : q) * min(1, dt * (player.air ? 4 : 14)) || 0;
   }
@@ -481,6 +481,9 @@ export function stepPlayer(I, dt) {
   if (cut || inMouth(player.i, 3)) mouthWalls();
   else playerWalls();
   if (!cut) playerRamps();
+  /* al final, cuando ya nadie lo va a mover: así se apoya donde de verdad quedó */
+  if (bent && player.cut && !player.air)
+    player.y = settle(player, player.x, player.z, player.h, player.ci, kick > 0, dt);
   if (player.drift && abs(player.slip) > 0.12) {
     player.pts += abs(player.slip) * sp * dt * 5;
     cleanNitro(abs(player.slip) * 36 * dt);

@@ -1189,10 +1189,10 @@ export function makeCar(k, color, cop, o = {}) {
   scene.add(g);
   return c;
 }
-/* `tilt` acuesta el carro entero, ruedas incluidas; `roll` solo la carrocería */
+/* `tilt` es la pendiente hacia la derecha y acuesta el carro entero, ruedas incluidas; `roll` solo la carrocería */
 export const poseCar = (c, x, y, z, h, sl, roll, pitch, tilt = 0) => {
   c.g.position.set(x, y, z);
-  c.g.rotation.set(-Math.atan(sl), h, Math.atan(tilt), 'YXZ');
+  c.g.rotation.set(-Math.atan(sl), h, -Math.atan(tilt), 'YXZ');
   c.b.rotation.set(pitch, 0, roll);
 };
 export const spinWheels = (c, v, st, dt) =>

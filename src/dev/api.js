@@ -6,6 +6,7 @@ import { cam, gl, scene } from '../render/renderer.js';
 import { size } from '../render/post.js';
 import { STEP, cornerSpeed, curvature, deltaS, trackAt, trackLength } from '../world/track.js';
 import {
+  cutFloor,
   cutPath,
   kickers,
   mudPools,
@@ -93,6 +94,7 @@ window.SALITRE = {
   at: trackAt,
   cut: shortcut,
   mudPools,
+  cutFloor,
   kickers,
   get shake() {
     return game.shake;

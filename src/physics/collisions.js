@@ -1,5 +1,19 @@
 import { game } from '../core/game.js';
-import { abs, clamp, cos, hypot, lerp, max, min, randRange, rnd, sign, sin, vec3 } from '../core/util.js';
+import {
+  abs,
+  clamp,
+  cos,
+  hypot,
+  lerp,
+  max,
+  min,
+  randRange,
+  rnd,
+  sign,
+  sin,
+  vec3,
+  wrapA,
+} from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
 import { deltaS, tanX, tanZ, trackAt, trackPoints, wrapS } from '../world/track.js';
 import {
@@ -672,7 +686,7 @@ function rollBack(nx, nz, s, pen) {
   player.vx -= nx * s * v * 1.3;
   player.vz -= nz * s * v * 1.3;
   /* la trompa también apunta para abajo, o las gomas lo volverían a subir */
-  player.h = Math.atan2(player.vx, player.vz);
+  player.h += wrapA(Math.atan2(player.vx, player.vz) - player.h) * 0.3;
   if (v > 3) sparks(player.x + nx * s, player.y, player.z + nz * s, 4);
 }
 /* bocas del atajo y camino de tierra: se puede estar en cualquiera de los dos caminos, así que

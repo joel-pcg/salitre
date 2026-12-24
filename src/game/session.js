@@ -24,7 +24,8 @@ export function placeCar(p, s, d, cut = false) {
   p.yv = 0;
   p.hy = p.vy = 0;
   p.air = false;
-  p.sl = 0;
+  p.sl = p.tilt = 0;
+  p.facing = null;
   const o = roadAt(cut, s, d, atA);
   p.cut = cut;
   p.leap = null;

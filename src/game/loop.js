@@ -20,7 +20,7 @@ import { AMBIENCES } from '../config/data.js';
 import { cam, hemi, sea, seaUniforms, sky, sun, sunDir } from '../render/renderer.js';
 import { H, outputPass, size } from '../render/post.js';
 import { atA, deltaS } from '../world/track.js';
-import { cutTilt, flowDepth, roadAt, roadFrame, surface } from '../world/shortcut.js';
+import { flowDepth, roadAt, roadFrame, surface } from '../world/shortcut.js';
 import { rainTimeUniform, terrainUniforms } from '../world/ground.js';
 import { chunks } from '../world/instances.js';
 import { windUniform } from '../world/vegetation.js';
@@ -43,6 +43,7 @@ import { agentHeading, collideAgents, collidePlayer } from '../physics/collision
 import { stepProps, stepWorld } from '../physics/world.js';
 import { inMud, mudColor, onDirt, stepPlayer, waterColor } from '../physics/player.js';
 import { stepAgent } from '../physics/agents.js';
+import { bentFloor, settle } from '../physics/stance.js';
 import { rules } from './rules.js';
 import { stepCutscene } from '../story/story.js';
 import { botIdle, botSay } from '../ai/autopilot.js';
@@ -216,17 +217,22 @@ export function visuals(dt) {
       const o = roadAt(a.cut, a.s, a.d, atA),
         h = a.hy || 0;
       a.car.sh.visible = !a.air;
-      poseCar(
-        a.car,
-        o.x,
-        o.y + 0.01 + h,
-        o.z,
-        o.h + agentHeading(a),
-        o.sl + (a.air ? clamp((a.vy || 0) / max(a.v, 20), -0.16, 0.16) : h > 0 ? RAMP_HEIGHT / RAMP_LEN : 0),
-        0,
-        0,
-        a.cut && !a.air ? cutTilt(o.ci, a.d) : 0,
-      );
+      if (bentFloor && a.cut && !a.air) {
+        const yaw = o.h + agentHeading(a),
+          y = settle(a, o.x, o.z, yaw, o.ci, false, dt * game.timeScale);
+        poseCar(a.car, o.x, y + 0.01, o.z, yaw, a.sl, 0, 0, a.tilt);
+      } else
+        poseCar(
+          a.car,
+          o.x,
+          o.y + 0.01 + h,
+          o.z,
+          o.h + agentHeading(a),
+          o.sl +
+            (a.air ? clamp((a.vy || 0) / max(a.v, 20), -0.16, 0.16) : h > 0 ? RAMP_HEIGHT / RAMP_LEN : 0),
+          0,
+          0,
+        );
       spinWheels(a.car, a.v, 0, dt * game.timeScale);
     }
     if (a.fl)
