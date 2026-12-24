@@ -35,6 +35,7 @@ import './world/canalScene.js';
 import './world/laDowntown.js';
 import './world/laFreeway.js';
 import './world/laHills.js';
+import './world/laCoast.js';
 import './physics/wrecks.js';
 import './game/state.js';
 
