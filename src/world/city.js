@@ -159,7 +159,7 @@ export const facadeMats = [0, 1, 2, 3].map((st) => {
   );
 });
 const shopLit = ['#ffd9a0', '#fff1d0', '#ffc27a'];
-const SHOPN = [
+const SHOPN = track.city.shops || [
   'Colmado',
   'Salón Yuli',
   'Barra Lola',
@@ -247,7 +247,7 @@ export const shopMat = photoMaterial(
   1.62,
   { key: 'shop', u: { uDay: roomUniform }, head: ROOM, f: shopShader },
 );
-const concreteMat = photoMaterial(
+export const roofMat = photoMaterial(
   new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: 2 }),
   photos.pan,
   photos.panN,
@@ -256,7 +256,8 @@ const concreteMat = photoMaterial(
   0.5,
   1.62,
 );
-{
+/* las pistas con `zones` traen su propia ciudad: ver `la*.js` */
+if (!track.zones) {
   class Geo {
     constructor() {
       this.p = [];
@@ -531,7 +532,7 @@ const concreteMat = photoMaterial(
     }
   F.forEach((f, i) => f.mesh(facadeMats[i]));
   Sh.mesh(shopMat);
-  D.mesh(concreteMat);
+  D.mesh(roofMat);
   instancedChunks(
     [
       [

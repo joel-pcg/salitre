@@ -319,6 +319,15 @@ for (const [s, a, b] of [-1, 1].flatMap((s) => railRuns[s].map((r) => [s, ...r])
     }
   }
 }
+/* clima seco: pasto dorado en las lomas y, donde hay ciudad (azul del vértice), calles con sus luces */
+const DRY =
+  track.zones &&
+  `float gold=smoothstep(.8,.9,nn.y)*smoothstep(5.,8.,vW.y);diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.33))*vec3(1.75,1.28,.68),gold*.62*(1.-vColor.b));
+  vec2 bk=vec2(${track.city.block}),sg=abs(fract(vW.xz/bk+.5)-.5)*bk;float sd=min(sg.x,sg.y),al=sg.x<sg.y?vW.z:vW.x,fw=length(fwidth(vW.xz)),st=smoothstep(4.6+fw,4.4-fw,sd),wk=smoothstep(6.4+fw,6.2-fw,sd)*(1.-st);
+  vec3 lot=mix(vec3(.21,.19,.165),vec3(.15,.16,.09),smoothstep(.45,.6,fbm(vW.xz*.09+2.)))*(.7+.6*f2);
+  vec3 pav=mix(mix(lot,vec3(.3,.28,.25),wk),vec3(.055,.056,.06)*(.8+.5*f2),st);pav=mix(pav,vec3(.6,.42,.08),smoothstep(.2+fw,.08,sd)*step(.45,fract(al/9.))*step(fw,.6)*.8);
+  float urb=smoothstep(.35,.65,vColor.b+(f2-.5)*.2);diffuseColor.rgb=mix(diffuseColor.rgb,pav*(1.-.3*wetA),urb);
+  float pool=exp(-pow(abs(fract(al/26.)-.5)*26./6.5,2.))*smoothstep(9.,1.,sd);cityLight=urb*pool*mix(vec3(1.,.62,.28),vec3(.95,.9,.8),step(.6,h2(floor(vW.xz/bk+.5))));`;
 /* terreno con pasto, roca, arena y espuma */
 export const terrainUniforms = { t: { value: 0 } };
 {
@@ -332,7 +341,7 @@ export const terrainUniforms = { t: { value: 0 } };
   for (let i = 0; i < p.count; i++) {
     const q = ground(p.getX(i), p.getZ(i));
     p.setY(i, q.y);
-    c.push(q.out ? 0 : 1 - q.no, smooth(26, 10, q.n.r), 0);
+    c.push(q.out ? 0 : 1 - q.no, smooth(26, 10, q.n.r), track.paved?.(p.getX(i), p.getZ(i), q) ?? 0);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   g.computeVertexNormals();
@@ -347,6 +356,7 @@ export const terrainUniforms = { t: { value: 0 } };
       ti: { value: photos.tie },
       ar: { value: photos.are },
       t: terrainUniforms.t,
+      lamp: puddleUniform,
     });
     h.vertexShader = h.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW,vN2;')
@@ -355,7 +365,8 @@ export const terrainUniforms = { t: { value: 0 } };
       .replace(
         '#include <common>',
         '#include <common>\nvarying vec3 vW,vN2;uniform sampler2D gr,rk,rkN,grN,ti,ar;uniform float t,wetA;' +
-          NOISE,
+          NOISE +
+          (track.zones ? 'uniform float lamp;vec3 cityLight;' : ''),
       )
       .replace(
         '#include <color_fragment>',
@@ -364,11 +375,17 @@ export const terrainUniforms = { t: { value: 0 } };
   vec3 r=mix(texture2D(rk,vW.xy*.085).rgb,texture2D(rk,vW.zy*.085).rgb,abs(nn.x));r*=.75+.5*f2;
   vec3 dirt=mix(texture2D(ti,vW.xz*.19).rgb,texture2D(ti,vW.zx*.071).rgb,.4)*1.05;vec3 c=mix(g,dirt,smoothstep(.56,.7,f2)*.75);c=mix(c,vec3(.36,.31,.25)*(.75+.5*f2),vColor.r*(.35+.5*smoothstep(.35,.6,f1)));
   c=mix(c,r,smoothstep(.86,.74,nn.y+(f2-.5)*.14));vec3 sand=mix(texture2D(ar,vW.xz*.3).rgb,texture2D(ar,vW.zx*.083).rgb,.5)*vec3(3.3,2.95,2.3)*(.85+.3*fbm(vW.xz*.6));c=mix(c,sand,smoothstep(5.4,2.6,vW.y+(f1-.5)*3.));
-  c*=mix(1.,.5,smoothstep(1.,.25,vW.y));float wv=sin(t*.7+f1*22.)*.28+.55;float fo=smoothstep(.22,.0,abs(vW.y-wv)-.1*f2)*step(vW.y,1.4);c=mix(c,vec3(.92),fo*.85);c*=1.-.3*wetA;/* matas de pasto alto vistas de lejos */float tu=smoothstep(.45,.75,ns(vW.xz*.9)*.6+ns(vW.xz*2.7)*.4);float gm0=smoothstep(.8,.9,nn.y)*smoothstep(4.,7.,vW.y)*(1.-vColor.r);c*=mix(1.,.8+.36*tu,gm0*.8);c=mix(c,c*vec3(1.3,1.16,.72),gm0*smoothstep(.52,.75,fbm(vW.xz*.034+11.))*.7);diffuseColor.rgb=c;float rkA=smoothstep(.86,.74,nn.y+(f2-.5)*.14);`,
+  c*=mix(1.,.5,smoothstep(1.,.25,vW.y));float wv=sin(t*.7+f1*22.)*.28+.55;float fo=smoothstep(.22,.0,abs(vW.y-wv)-.1*f2)*step(vW.y,1.4);c=mix(c,vec3(.92),fo*.85);c*=1.-.3*wetA;/* matas de pasto alto vistas de lejos */float tu=smoothstep(.45,.75,ns(vW.xz*.9)*.6+ns(vW.xz*2.7)*.4);float gm0=smoothstep(.8,.9,nn.y)*smoothstep(4.,7.,vW.y)*(1.-vColor.r);c*=mix(1.,.8+.36*tu,gm0*.8);c=mix(c,c*vec3(1.3,1.16,.72),gm0*smoothstep(.52,.75,fbm(vW.xz*.034+11.))*.7);diffuseColor.rgb=c;float rkA=smoothstep(.86,.74,nn.y+(f2-.5)*.14);${DRY || ''}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `{vec2 a=texture2D(grN,vW.xz*.21).xy*2.-1.,b=texture2D(rkN,vW.xy*.085).xy*2.-1.,d=texture2D(rkN,vW.zy*.085).xy*2.-1.;vec3 q=mix(vec3(a.x,0.,-a.y)*.9,mix(vec3(b,0.),vec3(0.,d.y,d.x),abs(nn.x))*1.3,rkA);normal=normalize(normal+(viewMatrix*vec4(q,0.)).xyz);}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        track.zones
+          ? 'totalEmissiveRadiance+=cityLight*min(lamp,1.)*.55;'
+          : '#include <emissivemap_fragment>',
       );
   };
   const o = new THREE.Mesh(g, m);

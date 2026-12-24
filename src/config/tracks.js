@@ -7,6 +7,7 @@ import { lerp, smooth, store } from '../core/util.js';
  *
  * - `points`: por dónde pasa el centro de la vía, en `[x, altura, z]`.
  * - `leavesCity` y `outsideCity`: dónde termina y dónde empieza el tramo urbano, que siempre abraza la salida.
+ * - `zones`: paisaje propio por tramos. Con esto, la ciudad y los árboles de la isla no se ponen.
  * - `terrain`: el suelo lejos de la vía. Cerca, manda la vía.
  * - `shortcut`: el atajo, o `null` si todavía no tiene.
  */
@@ -149,45 +150,126 @@ const la = {
   /* termina justo antes de la boca del canal */
   leavesCity: (p) => p.x >= 398,
   outsideCity: (p) => p.x <= -600,
-  /* ciudad plana al sur, lomas secas al norte, mar al oeste y sierra que cierra el valle */
-  terrain(x, z, { r, y }, fbm2) {
+  /* ciudad plana al sur, lomas secas al norte, playa ancha y mar al oeste, y sierra que cierra el valle */
+  terrain(x, z, { r, d, y }, fbm2) {
     const no = 1 - smooth(-330, -90, z),
-      sea = smooth(-868, -985, x),
+      shore = smooth(-868, -900, x),
+      sea = smooth(-988, -1070, x),
       noise = fbm2(x * 0.0052 + 31, z * 0.0052 + 4),
-      rim = Math.max(smooth(1010, 1210, x), smooth(690, 960, z)) * (1 - smooth(-700, -860, x)),
+      rim = Math.max(smooth(1090, 1240, x), smooth(770, 1040, z)) * (1 - smooth(-700, -860, x)),
       flat = lerp(11, 8, smooth(-300, -800, x)),
-      hill = y + (noise * 135 - 38) * smooth(20, 190, r);
+      /* desde el mirador la loma cae de golpe, para que se vea toda la ciudad */
+      [vx, vz, vw] = this.zones.view,
+      open = d < 0 ? Math.exp(-(((x - vx) / vw) ** 2) - ((z - vz) / vw) ** 2) : 0,
+      hill = lerp(y + (noise * 135 - 38) * smooth(20, 190, r), 14, smooth(0.15, 0.6, open)),
+      /* las lomas del letrero y del observatorio */
+      mound = this.zones.mounds.reduce(
+        (h, [mx, mz, top, wx, wz]) =>
+          Math.max(h, (top + (noise - 0.5) * 70) * Math.exp(-(((x - mx) / wx) ** 2) - ((z - mz) / wz) ** 2)),
+        0,
+      ),
+      land = lerp(flat, Math.max(hill, mound), no) + rim * (30 + noise * 210);
     return {
-      far: lerp(lerp(flat, hill, no) + rim * (30 + noise * 210), -16, sea),
+      far: lerp(lerp(land, lerp(3.4, 1.5, smooth(-895, -985, x)), shore), -16, sea),
       from: 17,
-      to: sea > 0.02 ? 80 : 110,
+      to: shore > 0.02 ? 44 : 110,
       no: Math.max(no, rim),
-      out: sea > 0.02,
+      out: shore > 0.02,
     };
   },
+  /* dónde el suelo es ciudad, con calles: 1 sí, 0 no */
+  paved: (x, z, q) =>
+    q.out ? 0 : smooth(-130, -60, z) * smooth(-850, -800, x) * smooth(1120, 1060, x) * smooth(800, 740, z),
   city: {
-    x: [-600, 880],
-    z: [-60, 680],
+    x: [-780, 1090],
+    z: [-70, 740],
     core: [240, 300, 330, 190],
     tall: 150,
-    /* franja reservada para el canal */
+    /* medidas de una manzana, de eje a eje de calle */
+    block: '64.,46.',
+    /* rótulos de las tiendas, en el orden de sus interiores */
+    shops: [
+      'Tacos',
+      'Discos',
+      'Barbería',
+      'Farmacia',
+      'Empeños',
+      'Donas',
+      'Gomas y aros',
+      'Licores',
+      'Fideos',
+      'Tatuajes',
+      'Lavandería',
+      'Videoclub',
+    ],
     keepOut: () => false,
+    /* franja reservada para el canal */
     skip: (x, z) => x > 440 && x < 900 && z < 470,
+  },
+  /* lo que hace reconocible cada tramo: lo arman `world/la*.js` */
+  zones: {
+    /* lomas hechas a mano: `[x, z, altura, ancho, fondo]` */
+    mounds: [
+      [120, -800, 168, 270, 190],
+      [-196, -452, 112, 84, 84],
+    ],
+    letters: { text: 'SALITRE', x: 134, z: -738, turn: 0.5, size: 32 },
+    view: [40, -200, 300],
+    /* terraza del mirador, en metros de la vía */
+    terrace: [3006, 3094],
+    observatory: { x: -196, z: -452, turn: -0.5 },
+    soundWall: { side: 1, from: 905, to: 1960 },
+    overpasses: [
+      { s: 1398, name: 'CALLE CEIBA' },
+      { s: 1868, name: 'AVE. LAS LOMAS' },
+    ],
+    gantries: [
+      {
+        s: 900,
+        signs: [
+          ['CANAL', 'Solo valientes', '←'],
+          ['MIRADOR', 'Lomas del Norte', '↑'],
+        ],
+      },
+      {
+        s: 1330,
+        signs: [
+          ['LOMAS DEL NORTE', '2 km', '↑'],
+          ['CALLE CEIBA', 'Salida 14', '→'],
+        ],
+      },
+      {
+        s: 1780,
+        signs: [
+          ['MIRADOR', '700 m', '↑'],
+          ['AVE. LAS LOMAS', 'Salida 15', '→'],
+        ],
+      },
+      {
+        s: 4740,
+        signs: [
+          ['CENTRO', 'Meta', '↑'],
+          ['PLAYA LA BOYA', 'Regreso', '→'],
+        ],
+      },
+    ],
+    pier: { z: 172, from: -872, to: -1128, name: 'LA BOYA' },
+    huts: [-176, -108, -34, 44, 108, 236, 300, 352],
   },
   tunnel: null,
   lampless: null,
   dryRoad: null,
-  forest: { x: [-1000, 1000], z: [-950, -120], max: 1100 },
-  beach: { x: [-990, -858], z: [-260, 460] },
+  forest: { x: [-1000, 1000], z: [-950, -120], max: 0 },
+  beach: { x: [-985, -885], z: [-260, 460] },
   birds: { x: [-1080, -880], z: [-300, 420] },
-  boats: { near: { x: [-1150, -1010], z: [-300, 420] }, far: { x: [-1700, -1200], z: [-700, 800] } },
+  boats: { near: { x: [-1230, -1090], z: [-300, 60] }, far: { x: [-1700, -1200], z: [-700, 800] } },
   lighthouse: null,
   signs: [
     ['Tacos', 'Don Chuy', 560, '#e4553f', '#fff6ea'],
-    ['Este', 'Autopista, a fondo', 1240, '#0c7a4c', '#eafff2'],
+    ['Este', 'Autopista, a fondo', 1286, '#0c7a4c', '#eafff2'],
     ['Mirador', '2 km, curvas', 2130, '#1d3fb8', '#ffd08a'],
     ['Radio Esmog', '101.7', 3380, '#3b1f52', '#6fe3d6'],
-    ['Muelle', 'La Boya, 1 km', 4060, '#6fe3d6', '#14303a'],
+    ['Muelle', 'La Boya, 300 m', 4060, '#6fe3d6', '#14303a'],
   ],
   map: { x: -40, z: 55, scale: 0.152 },
   shortcut: {
