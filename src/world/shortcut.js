@@ -102,7 +102,8 @@ if (def) {
     const t = (i - a) / w,
       t2 = t * t,
       t3 = t2 * t;
-    P.s[i] = lerp(P.s[a], P.s[b], t);
+    /* el canal va paralelo a la vía: ahí cada punto ya tiene su metro de verdad, y se puede saltar de uno a otra */
+    if (def.surface != 'canal') P.s[i] = lerp(P.s[a], P.s[b], t);
     P.y[i] =
       (2 * t3 - 3 * t2 + 1) * P.y[a] +
       (t3 - 2 * t2 + t) * w * ma +
@@ -142,17 +143,44 @@ export function cutIndex(s) {
   return a + (s - cutPath.s[a]) / (cutPath.s[b] - cutPath.s[a]);
 }
 const at = (l, i, j, f) => lerp(l[i], l[j], f);
-/* el talud empieza a subir a esta distancia de la pared */
+/* ---------- Taludes y paredes del canal ---------- */
+/* de adentro hacia afuera: piso, talud suave, pared empinada y borde. Todo se puede subir */
 const BANK_WIDTH = 3.2,
   BANK_RISE = 0.42;
-/** Lo que sube el talud a `d` metros del centro. */
-export const cutLift = (ci, d) =>
-  cutPath.bank[ci] ? max(0, abs(d) - cutPath.half[ci] + BANK_WIDTH) * BANK_RISE * cutPath.bank[ci] : 0;
-/** Inclinación del talud bajo el carro, con signo: positiva si sube hacia la derecha. */
-export const cutTilt = (ci, d) =>
-  cutPath.bank[ci] && abs(d) > cutPath.half[ci] - BANK_WIDTH
-    ? (d > 0 ? 1 : -1) * BANK_RISE * cutPath.bank[ci]
-    : 0;
+/** Alto del borde sobre el piso: el nivel de la calle, o un murito en las bocas. */
+export const rimHeight = (i) => max(cutPath.sunk[i] + 0.45, 0.95);
+/** Metros que se abre la pared entre su pie y el borde. */
+export const wallRun = (i) => 0.35 + (rimHeight(i) - BANK_WIDTH * BANK_RISE * cutPath.bank[i]) * 1.25;
+/* cuánta pared se puede subir: 0 en las bocas y 1 adentro, abriéndose de a poco para no empujar al carro de golpe */
+const OPENING = 34;
+const wallOpen = cutPath.bank.map((_, i) => {
+  let m = 0;
+  while (m * CUT_STEP < OPENING && cutPath.bank[i - m] > 0.98 && cutPath.bank[i + m] > 0.98) m++;
+  return smooth(0, OPENING, m * CUT_STEP);
+});
+/** Hasta dónde llega el jugador: el borde de la pared donde se puede subir, o su pie donde no. */
+export const cutEdge = (i) => cutPath.half[i] + (wallRun(i) - 0.25) * wallOpen[i];
+/** ¿Está la pared abierta del todo, como para saltar desde el borde? */
+export const canLeap = (i) => wallOpen[i] > 0.97;
+/** Lo que sube el concreto a `d` metros del centro. */
+export function cutLift(i, d) {
+  const k = cutPath.bank[i];
+  if (!k) return 0;
+  const out = abs(d) - cutPath.half[i];
+  if (out <= 0) return max(0, out + BANK_WIDTH) * BANK_RISE * k;
+  const foot = BANK_WIDTH * BANK_RISE * k;
+  return foot + (rimHeight(i) - foot) * min(1, out / wallRun(i));
+}
+/** Inclinación bajo el carro, con signo: positiva si sube hacia la derecha. */
+export function cutTilt(i, d) {
+  const k = cutPath.bank[i],
+    out = abs(d) - cutPath.half[i];
+  if (!k || out < -BANK_WIDTH) return 0;
+  const slope = out <= 0 ? BANK_RISE * k : (rimHeight(i) - BANK_WIDTH * BANK_RISE * k) / wallRun(i);
+  return d > 0 ? slope : -slope;
+}
+/** ¿Hay un puente encima o justo adelante? Ahí no se puede saltar. */
+export const underBridge = (s) => bridges.some((b) => b.s - s > -8 && b.s - s < 24);
 /** Igual que `trackAt`, pero sobre el atajo. */
 export function cutAt(s, d, o) {
   const P = cutPath,
@@ -218,6 +246,7 @@ export function roadFrame(cut, i, ci) {
     o.slope = slopes[i];
   }
   o.half = cut ? P.half[ci] : ROAD_HALF + 0.1;
+  o.edge = cut ? cutEdge(ci) : o.half;
   return o;
 }
 export const sameRoad = (a, b) => !a.cut == !b.cut;
@@ -319,9 +348,7 @@ if (def)
 export function cutFloor(x, z) {
   if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) return null;
   projectAnywhere(x, z);
-  return !probe.end && abs(probe.d) < cutPath.half[probe.ci] + 0.4
-    ? probe.y + cutLift(probe.ci, probe.d)
-    : null;
+  return !probe.end && abs(probe.d) < cutEdge(probe.ci) + 0.4 ? probe.y + cutLift(probe.ci, probe.d) : null;
 }
 
 /* ---------- El salto de entrada ---------- */

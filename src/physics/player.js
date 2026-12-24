@@ -16,9 +16,22 @@ import {
   wrapA,
 } from '../core/util.js';
 import { outputPass } from '../render/post.js';
-import { STEP, atA, deltaS, tanX, tanZ, trackAt, trackPoints, wrapIndex, wrapS } from '../world/track.js';
 import {
+  STEP,
+  atA,
+  curvature,
+  deltaS,
+  tanX,
+  tanZ,
+  trackAt,
+  trackPoints,
+  wrapIndex,
+  wrapS,
+} from '../world/track.js';
+import {
+  canLeap,
   cutAt,
+  cutEdge,
   cutIndex,
   cutLift,
   cutPath,
@@ -31,6 +44,7 @@ import {
   shortcut,
   stepCutAir,
   surface,
+  underBridge,
 } from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { RAMP_HEIGHT, RAMP_LEN, stepHeight } from '../world/ramps.js';
@@ -39,7 +53,7 @@ import { isWet, player } from '../game/state.js';
 import { thump } from '../audio/audio.js';
 import { popup } from '../game/session.js';
 import { cleanNitro } from '../ai/rivals.js';
-import { WALL, mouthWalls, playerRamps, playerWalls } from './collisions.js';
+import { WALL, flyThrough, mouthWalls, playerRamps, playerWalls } from './collisions.js';
 
 /* ---------- Física del jugador ---------- */
 export const sparkColor = [4, 1.7, 0.5];
@@ -134,7 +148,75 @@ const onConcrete = () => !!player.cut && !player.air && surface == 'canal';
 export const inMud = () => onDirt() && isWet();
 /* el lodo tira del carro para un lado y para el otro. Depende del lugar y no del azar: se puede aprender */
 const mudPull = (s) => sin(s * 0.17 + 1) + 0.7 * sin(s * 0.063);
+/* ---------- Del canal a la autopista ---------- */
+/*
+ * El que llega al borde con impulso, del lado de la vía, sale volando y cae en ella. El vuelo se calcula al
+ * despegar para que siempre termine en un carril: de lado arranca con lo que traía y llega más suave.
+ */
+const LEAP_G = 12.5,
+  LANDING = -4.3; // carril donde se cae
+function tryLeap() {
+  const ci = player.ci;
+  if (player.air || !canLeap(ci) || player.d < cutEdge(ci) - 1.5) return false;
+  const f = roadFrame(true, 0, ci),
+    out = player.vx * -f.tz + player.vz * f.tx,
+    along = player.vx * f.tx + player.vz * f.tz;
+  if (out < 8.5 || along < 22 || underBridge(player.s)) return false;
+  const i = player.i,
+    q = trackPoints[i],
+    d0 = (player.x - q.x) * -tanZ[i] + (player.z - q.z) * tanX[i],
+    s0 = wrapS(i * STEP + (player.x - q.x) * tanX[i] + (player.z - q.z) * tanZ[i]),
+    T = clamp((LANDING - d0) / (0.8 * max(out, 17)), 1.1, 2.7),
+    y1 = trackAt(s0 + along * T, LANDING, atA).y;
+  player.prog += deltaS(s0 - player.s);
+  Object.assign(player, { s: s0, d: d0, cut: false, air: true, drift: false, js: s0, cutY: null });
+  player.leap = { t: 0, T, d0, along, y: player.y, vy: (y1 - player.y) / T + (LEAP_G * T) / 2 };
+  startShot('salto');
+  thump(140, 0.7, 0.5);
+  sparks(player.x, player.y, player.z, 14);
+  return true;
+}
+function stepLeap(dt) {
+  const l = player.leap;
+  l.t = min(l.T, l.t + dt);
+  const u = l.t / l.T,
+    D = LANDING - l.d0,
+    d = l.d0 + D * (1.25 * u - 0.25 * u * u),
+    side = (D * (1.25 - 0.5 * u)) / l.T,
+    ds = (l.along * dt) / max(0.6, 1 + d * curvature[player.i]);
+  player.s = wrapS(player.s + ds);
+  player.prog += ds;
+  player.d = d;
+  const o = trackAt(player.s, d, atA),
+    done = u >= 1,
+    /* al tocar el piso las gomas ya van casi derechas */
+    lat = done ? side * 0.35 : side,
+    nx = -cos(o.h),
+    nz = sin(o.h);
+  player.i = o.i;
+  player.x = o.x;
+  player.z = o.z;
+  player.y = l.y + l.vy * l.t - (LEAP_G * l.t * l.t) / 2;
+  player.hy = player.y - o.y;
+  player.vy = l.vy - LEAP_G * l.t;
+  player.vx = sin(o.h) * l.along + nx * lat;
+  player.vz = cos(o.h) * l.along + nz * lat;
+  player.vf = l.along;
+  player.h = o.h - atan2(side, l.along) * (1 - 0.75 * u);
+  player.slip = player.wr = player.st = 0;
+  player.sl = o.sl + clamp(player.vy / max(l.along, 20), -0.3, 0.4);
+  player.tilt = (player.tilt || 0) * exp(-3 * dt);
+  player.car.sh.visible = false;
+  l.along *= 1 - flyThrough();
+  if (!done) return;
+  Object.assign(player, { leap: null, air: false, hy: 0, y: o.y, tilt: 0 });
+  land();
+  cleanNitro(14);
+  game.score += 400;
+  popup('¡Del canal a la autopista!', 2);
+}
 export function stepPlayer(I, dt) {
+  if (player.leap) return stepLeap(dt);
   if (player.air) I = { s: 0, g: 0, b: 0, h: false, n: false };
   if (player.so > 0) {
     player.so = max(0, player.so - dt);
@@ -194,7 +276,7 @@ export function stepPlayer(I, dt) {
   if (I.h && !player.drift) vf -= min(abs(vf), 18 * dt) * sign(vf);
   if (I.g || abs(vf) > 1.4) vf -= 9.8 * 0.5 * roadFrame(player.cut, player.i, player.ci).slope * dt;
   if (pool > 0) vf *= exp(-0.75 * pool * dt);
-  if (flow > 0) vf *= exp(-0.1 * flow * dt);
+  if (flow > 0) vf *= exp(-0.085 * flow * dt);
   const hold = concrete ? (isWet() ? 7 - 4.4 * flow : 8.2) : mud ? 2.7 - 1.3 * pool : dirt ? 5 : 9,
     gk = player.drift ? (mud || flow > 0.5 ? 1.3 : 1.75) : hold * c.grip,
     nl = vl * exp(-gk * dt);
@@ -216,11 +298,13 @@ export function stepPlayer(I, dt) {
   player.flow = flow;
   player.h += player.wr * dt;
   if (concrete && cutPath.bank[player.ci]) {
-    /* el talud siempre te está devolviendo al centro */
-    const g = -cutTilt(player.ci, player.d) * 7 * dt,
+    /* en el talud y la pared la gravedad te devuelve: dobla el rumbo cuesta abajo, como en una curva peraltada */
+    const slope = cutTilt(player.ci, player.d),
+      g = -slope * (abs(slope) > 0.5 ? 17 : 7) * dt,
       f = roadFrame(true, 0, player.ci);
     player.vx += -f.tz * g;
     player.vz += f.tx * g;
+    if (vf > 4) player.h -= g / max(vf, 14);
   }
   player.x += player.vx * dt;
   player.z += player.vz * dt;
@@ -267,6 +351,7 @@ export function stepPlayer(I, dt) {
     player.sl +=
       ((player.sl || 0) == player.sl ? q - player.sl : q) * min(1, dt * (player.air ? 4 : 14)) || 0;
   }
+  if (cut && tryLeap()) return;
   if (cut || inMouth(player.i, 3)) mouthWalls();
   else playerWalls();
   if (!cut) playerRamps();

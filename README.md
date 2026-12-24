@@ -38,7 +38,7 @@ También funciona con control y con pantalla táctil.
 - **Cuatro modos:** historia de seis capítulos, carrera contra cinco rivales, persecución policial y contrarreloj.
 - **Cuatro ambientes:** día, tarde, noche y lluvia.
 - **Garaje:** mejoras de potencia y estilo que se compran con lo que ganas.
-- **Atajos con riesgo:** en la isla, La Cañada, un camino de tierra que con lluvia se vuelve lodo. En Los Ángeles, el canal: se entra saltando, se cruza a fondo entre pilares, y con lluvia trae agua. Ahorran tiempo si los cruzas limpio; los rivales también los toman.
+- **Atajos con riesgo:** en la isla, La Cañada, un camino de tierra que con lluvia se vuelve lodo. En Los Ángeles, el canal: se entra saltando, se cruza a fondo entre pilares, y con lluvia trae agua. Y si subes la pared con impulso, vuelas de vuelta a la autopista. Ahorran tiempo si los cruzas limpio; los rivales también los toman.
 - **Rivales con carácter:** cada uno maneja distinto y guarda rencor si le pegas.
 - **Choques físicos:** contorno real por modelo, vuelcos, abolladuras donde fue el golpe y objetos que se tumban.
 - **Nitro que premia manejar bien:** rozar, derrapar e ir a rebufo cargan. Los choques seguidos no dan nada.

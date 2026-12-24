@@ -3,6 +3,7 @@ import { abs, clamp, cos, hypot, lerp, max, min, randRange, rnd, sign, sin, vec3
 import { ROAD_HALF } from '../config/data.js';
 import { deltaS, tanX, tanZ, trackAt, trackPoints, wrapS } from '../world/track.js';
 import {
+  cutEdge,
   cutIndex,
   cutPath,
   inMouth,
@@ -641,6 +642,19 @@ function bounce(A, nx, nz, s, pen) {
     bankDrift(true);
   }
 }
+/* borde del canal: no es un muro. Sin impulso para saltarlo, el carro se queda sin fuerza y vuelve a bajar */
+function rollBack(nx, nz, s, pen) {
+  player.x -= nx * s * pen;
+  player.z -= nz * s * pen;
+  player.d -= s * pen;
+  const v = (player.vx * nx + player.vz * nz) * s;
+  if (v <= 0) return;
+  player.vx -= nx * s * v * 1.3;
+  player.vz -= nz * s * v * 1.3;
+  /* la trompa también apunta para abajo, o las gomas lo volverían a subir */
+  player.h = Math.atan2(player.vx, player.vz);
+  if (v > 3) sparks(player.x + nx * s, player.y, player.z + nz * s, 4);
+}
 /* bocas del atajo y camino de tierra: se puede estar en cualquiera de los dos caminos, así que
    cada esquina del carro se mide contra los dos y manda el que la tenga más adentro */
 const cornerAt = {};
@@ -654,6 +668,7 @@ export function mouthWalls() {
     rz = tanZ[player.i];
   let worst = 0,
     side = 1,
+    rim = false,
     tx = 0,
     tz = 0;
   for (let i = 0; i < 8; i++) {
@@ -662,12 +677,13 @@ export function mouthWalls() {
       dm = (x - road.x) * -rz + (z - road.z) * rx,
       pm = joined ? abs(dm) - WALL : 99;
     projectCut(x, z, player.ci, cornerAt, 4);
-    const pc = cornerAt.end ? 99 : abs(cornerAt.d) - cutPath.half[cornerAt.ci],
+    const pc = cornerAt.end ? 99 : abs(cornerAt.d) - cutEdge(cornerAt.ci),
       p = min(pm, pc);
     if (p <= worst) continue;
     worst = p;
     contact.x = x;
     contact.z = z;
+    rim = pc <= pm && cutPath.bank[cornerAt.ci] > 0.98;
     if (pm < pc) {
       side = sign(dm);
       tx = rx;
@@ -682,7 +698,8 @@ export function mouthWalls() {
   if (worst > 0 && worst < 90) {
     A.tx = tx;
     A.tz = tz;
-    bounce(A, -tz, tx, side, worst);
+    if (rim) rollBack(-tz, tx, side, worst);
+    else bounce(A, -tz, tx, side, worst);
   }
   playerSolids(playerBody(bodyTmpA));
 }
@@ -738,6 +755,23 @@ function playerSolids(A) {
     A.tz = contact.nx;
     bounce(A, contact.nx, contact.nz, 1, min(contact.dp, 0.6));
   }
+}
+/** En pleno vuelo: lo que esté a esa altura se cae con el golpe. Devuelve cuánta velocidad cuesta. */
+export function flyThrough() {
+  const A = playerBody(bodyTmpA);
+  let lost = 0;
+  for (const o of solidsNear(player.x, player.z)) {
+    if (o.off || !o.e || o.y1 < player.y || o.y0 > player.y + 1.4) continue;
+    const B = solidOutline(o);
+    B.y0 = -99;
+    B.y1 = 99;
+    if (!findContact(A, B)) continue;
+    topple(o, contact.nx, contact.nz, player.vf * 0.5);
+    game.shake = max(game.shake, 0.6);
+    damagePlayer(0.05);
+    lost += 0.06;
+  }
+  return lost;
 }
 /* los rivales tampoco atraviesan nada: se abren y pierden velocidad */
 export function agentSolids(a) {

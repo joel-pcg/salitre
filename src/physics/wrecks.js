@@ -495,7 +495,7 @@ export function startShot(k, a) {
   shot = {
     k,
     t: 0,
-    T: k == 'hit' ? 3.5 : 2.1,
+    T: k == 'hit' ? 3.5 : player.leap ? 3.6 : 2.1,
     a,
     side: sign((k == 'hit' ? a.d - player.d : -player.d) || 1),
     cool: k == 'hit' ? 6 : 4,
@@ -540,7 +540,9 @@ export function updateTimeScale(dt) {
               : e < 2.5
                 ? 0.42
                 : lerp(0.42, 0.95, (e - 2.5) / 1)
-          : 0.3;
+          : player.leap
+            ? 0.5
+            : 0.3;
   }
   if (!shot.k && game.state == 'run' && game.mode == 'chase' && !game.autopilot) {
     if (game.busted > 0.42 && game.panicCooldown <= 0) {
@@ -654,7 +656,8 @@ export function crashCamera(dt) {
   const s = shot,
     hit = s.k == 'hit',
     car = player.car.g.position,
-    me = { s: player.s, d: player.d, cut: player.cut, i: player.i },
+    /* el que salta del canal se filma desde la autopista, viéndolo venir */
+    me = { s: player.s, d: player.leap ? -1 : player.d, cut: player.cut, i: player.i },
     w = hit ? s.a.w : null,
     its = hit && { s: s.a.s, d: s.a.d, cut: s.a.cut, i: w.i },
     skip = hit ? [player, s.a] : [player],

@@ -734,3 +734,102 @@ test('en cámara lenta ningún carro ni pilar atraviesa la cámara', async ({ pa
   expect(r.inside).toBe(0);
   expect(r.far).toBe(0);
 });
+
+// ---------- Subir la pared del canal ----------
+
+/** Cruza el canal hacia una pared con cierta velocidad de lado (positiva: hacia la autopista). */
+const climb = (page, side, s = 1240) =>
+  page.evaluate(
+    ([side, s]) => {
+      const S = window.SALITRE,
+        P = S.P;
+      S.sel.amb = 'tarde';
+      window.begin({ mode: 'time' });
+      S.agents.length = 0;
+      S.props.length = 0;
+      S.putInCut(s, 0);
+      const base = P.y,
+        turn = Math.atan2(side, 58);
+      P.h -= turn; // hacia la derecha es +d
+      Object.assign(P, { vx: Math.sin(P.h) * 58, vz: Math.cos(P.h) * 58, vf: 58 });
+      const r = { top: 0, reach: 0, flew: false, jump: 0, step: 0, landed: null, damage: 0 };
+      for (let i = 0; i < 80 * 6; i++) {
+        const { x, z, prog } = P;
+        S.step(0.0125);
+        r.step = Math.max(r.step, Math.hypot(P.x - x, P.z - z));
+        r.jump = Math.max(r.jump, Math.abs(P.prog - prog));
+        r.flew ||= !!P.leap;
+        if (P.cut) {
+          r.top = Math.max(r.top, P.y - base);
+          r.reach = Math.max(r.reach, Math.abs(P.d));
+        }
+        if (r.flew && !P.leap) {
+          r.landed = { d: P.d, cut: !!P.cut, speed: P.vf, y: P.y };
+          break;
+        }
+      }
+      r.cut = !!P.cut;
+      r.out = S.outsideRoad();
+      return r;
+    },
+    [side, s],
+  );
+
+test('la pared del canal se sube, y con poco impulso el carro vuelve a bajar', async ({ page }) => {
+  await openTrack(page, 'la');
+  for (const side of [12, -14]) {
+    const r = await climb(page, side, 1480);
+    expect(r.top).toBeGreaterThan(1.8);
+    expect(r.reach).toBeGreaterThan(9.7);
+    expect(r.flew).toBe(false);
+    expect(r.cut).toBe(true);
+    expect(r.out).toBeLessThan(0.3);
+  }
+});
+
+test('con impulso se salta el borde y se cae en la autopista, mirando para adelante', async ({ page }) => {
+  await openTrack(page, 'la');
+  for (const s of [1000, 1240, 1480]) {
+    const r = await climb(page, 17, s);
+    expect(r.flew).toBe(true);
+    expect(r.landed.cut).toBe(false);
+    expect(Math.abs(r.landed.d)).toBeLessThan(8);
+    expect(r.landed.speed).toBeGreaterThan(35);
+    // se vuela, no se teletransporta, y no se gana ni se pierde vuelta
+    expect(r.step).toBeLessThan(1.6);
+    expect(r.jump).toBeLessThan(2.5);
+  }
+});
+
+test('por la pared contraria a la autopista no se sale del canal', async ({ page }) => {
+  await openTrack(page, 'la');
+  const r = await climb(page, -18);
+  expect(r.flew).toBe(false);
+  expect(r.cut).toBe(true);
+  expect(r.top).toBeGreaterThan(3);
+});
+
+test('en pleno vuelo no se atraviesan faroles ni palmas: se caen', async ({ page }) => {
+  await openTrack(page, 'la');
+  const r = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P;
+    window.begin({ mode: 'time' });
+    S.agents.length = 0;
+    S.props.length = 0;
+    S.putInCut(1240, 0);
+    P.h -= Math.atan2(17, 58);
+    Object.assign(P, { vx: Math.sin(P.h) * 58, vz: Math.cos(P.h) * 58, vf: 58 });
+    for (let i = 0; i < 400 && !(P.leap && P.leap.t > 1); i++) S.step(0.0125);
+    // se planta un farol justo en el camino del vuelo
+    const pole = [...new Set([...S.CG.values()].flat())].find((o) => o.k === 'farol' && !o.off),
+      x = P.x + P.vx * 0.2,
+      z = P.z + P.vz * 0.2;
+    Object.assign(pole, { x, z, y0: P.y - 20, y1: P.y + 20, body: null });
+    S.moveSolid(pole);
+    for (let i = 0; i < 40; i++) S.step(0.0125);
+    return { off: pole.off, flying: !!P.leap };
+  });
+  expect(r.off).toBe(true);
+  expect(r.flying).toBe(true);
+});

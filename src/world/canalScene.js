@@ -13,8 +13,10 @@ import {
   cutPath,
   mouths,
   noses,
+  rimHeight,
   shortcut,
   surface,
+  wallRun,
 } from './shortcut.js';
 import { canvasTexture, photoMaterial, photos } from './textures.js';
 import { box, cyl, matrix4, merge, vertexColorMat } from './geometry.js';
@@ -30,10 +32,8 @@ function buildCanal() {
     FLOW = track.shortcut.flow,
     TILE = 20, // metros que cubre la textura
     lipIndex = Math.round(track.shortcut.jump / CUT_STEP),
-    /* alto del borde sobre el piso: el nivel de la calle, o un murito en las bocas */
-    rim = (i) => max(P.sunk[i] + 0.45, 0.95),
-    /* cuánto se abre la pared entre el piso y el borde */
-    flare = (i) => 0.35 + (rim(i) - cutLift(i, P.half[i])) * 1.25;
+    rim = rimHeight,
+    flare = wallRun;
 
   /* losas con juntas, manchas de humedad y parches */
   const slab = canvasTexture(1024, 1024, (g, w, h) => {

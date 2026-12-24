@@ -17,7 +17,7 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - [x] T2 (S2) pista como datos, isla idéntica. Ruta: inline. 28,718 objetos antes y después, 0 movidos; misma carrera
 - [x] T3 (S3, S4) Los Ángeles manejable, selector y récords. Ruta: inline. Vuelta del piloto: 75.5 s; 2 carreras y 1 persecución completas
 - [x] T4 (S5, S1) el canal. Ruta: inline. Piloto: gana 0.97 s en seco, pierde 0.37 s con lluvia (premio 30% nitro). 100,800 pasos al azar sin salirse; 3 partidas completas. Isla: 0 objetos movidos
-- [ ] T7 (S8) la pared del canal como rampa. Ruta: inline
+- [x] T7 (S8) la pared del canal como rampa. Ruta: inline. Piloto por el canal: gana 0.77 s en seco, pierde 0.28 s con lluvia
 - [ ] T5 (S6) la ciudad
 - [ ] T6 (S7) lluvia, ajustes y publicar
 

@@ -31,7 +31,7 @@ function shortcutRules() {
     player.cutHit = false;
     cutProps = stats.pr || 0;
     popup(isWet() ? CUT_TEXT.wet : '¡' + cutName + '!', 1.6);
-  } else if (player.s > (shortcut.s0 + shortcut.s1) / 2) {
+  } else if (!player.leap && player.s > (shortcut.s0 + shortcut.s1) / 2) {
     if (player.cutHit || (stats.pr || 0) > cutProps) return;
     /* en el lodo cuesta más, y paga más */
     const prize = isWet() ? 30 : 18;

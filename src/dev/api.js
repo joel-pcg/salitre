@@ -7,7 +7,7 @@ import { size } from '../render/post.js';
 import { STEP, cornerSpeed, curvature, deltaS, trackAt, trackLength } from '../world/track.js';
 import { onCutRoad, cutPath, mudPools, projectCut, roadAt, roadFrame, shortcut } from '../world/shortcut.js';
 import { photos } from '../world/textures.js';
-import { solidBox, solidGrid } from '../world/solids.js';
+import { moveCell, solidBox, solidGrid } from '../world/solids.js';
 import { chunks } from '../world/instances.js';
 import { tunnelEnd, tunnelStart } from '../world/scenery.js';
 import { carGeometry, carPaint } from '../cars/model.js';
@@ -87,6 +87,7 @@ window.SALITRE = {
   track,
   nearCut: (x, z) => projectCut(x, z, 0, {}, cutPath.n),
   hitSolids: (o, v) => topple(o, 1, 0, v),
+  moveSolid: moveCell,
   /** Piedras y postes que asoman en el atajo y no tienen cómo chocarse. Debe estar vacío. */
   ghosts() {
     const solid = new Set([...solidGrid.values()].flat()),
@@ -111,7 +112,8 @@ window.SALITRE = {
   placeOf: (a) => roadAt(a.cut, a.s, a.d, {}),
   putInCut: (s, d = 0) => placeCar(player, s, d, true),
   /** Cuántos metros se salió el centro del carro de todo camino; 0 si va por donde se puede. */
-  outsideRoad: () => max(0, abs(player.d) - roadFrame(player.cut, player.i, player.ci).half),
+  outsideRoad: () =>
+    player.leap ? 0 : max(0, abs(player.d) - roadFrame(player.cut, player.i, player.ci).edge),
   smash,
   crunch,
   dent: addDent,
