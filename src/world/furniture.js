@@ -155,10 +155,10 @@ function board(s, d, y, w, h, mat, ry = 0, legs = true) {
       );
   return g;
 }
-const txt = (g, t, x, y, f, c) => {
+const txt = (g, t, x, y, f, c, w) => {
   g.font = f;
   g.fillStyle = c;
-  g.fillText(t, x, y);
+  g.fillText(t, x, y, w);
 };
 board(
   0,
@@ -237,8 +237,9 @@ track.signs.forEach(([a, b, s, bg, fg], i) =>
       g.arc(700, 330, 190, 0, 7);
       g.fill();
       g.globalAlpha = 1;
-      txt(g, a, 44, 190, 'italic 800 160px "Barlow Condensed",Arial Narrow,sans-serif', fg);
-      txt(g, b, 48, 310, '600 96px "Barlow Condensed",Arial Narrow,sans-serif', fg);
+      /* 745: que ningún nombre se salga del letrero */
+      txt(g, a, 44, 190, 'italic 800 160px "Barlow Condensed",Arial Narrow,sans-serif', fg, 745);
+      txt(g, b, 48, 310, '600 96px "Barlow Condensed",Arial Narrow,sans-serif', fg, 745);
     }),
     i % 2 ? -0.35 : 0.35,
   ),
