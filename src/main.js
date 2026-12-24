@@ -32,6 +32,7 @@ import './audio/audio.js';
 import './world/ramps.js';
 import './world/shortcutScene.js';
 import './world/canalScene.js';
+import './world/laDowntown.js';
 import './physics/wrecks.js';
 import './game/state.js';
 
