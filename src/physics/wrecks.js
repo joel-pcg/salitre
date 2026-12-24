@@ -24,7 +24,7 @@ import { cam, scene } from '../render/renderer.js';
 import { H, W } from '../render/post.js';
 import { STEP, atA, deltaS, trackPoints, wrapIndex, wrapS } from '../world/track.js';
 import { matrix4 } from '../world/geometry.js';
-import { cutFloor, projectCut, roadAt, roadFrame } from '../world/shortcut.js';
+import { projectCut, roadAt, roadFrame } from '../world/shortcut.js';
 import { puff } from '../fx/particles.js';
 import { audioCtx, beep, synth, thump } from '../audio/audio.js';
 import { player } from '../game/state.js';
@@ -36,6 +36,7 @@ import { floorAt, hitWorld, soundFalloff } from './world.js';
 import { addDent, bankDrift, cleanPaint, damagePlayer, sparkColor, sparks } from './player.js';
 import { radioLine } from '../story/story.js';
 import { camLook, camPos } from '../render/camera.js';
+import { firstBlock, insideSomething, placeAhead, roomAt } from '../render/cameraGuard.js';
 
 /* pedazos que saltan */
 const DEBRIS = 70,
@@ -557,68 +558,151 @@ export function updateTimeScale(dt) {
   game.timeScale = t < game.timeScale ? t : min(t, game.timeScale + dt * 4);
   return game.timeScale;
 }
+/* ---------- Tomas de acción ---------- */
+/* cada toma es [metros adelante, metros al lado, altura]. Van en orden de preferencia: se usa la primera que
+   no esté metida en nada y desde donde se vea al protagonista. `lado` es 1 o -1 */
+const near = (t) => [
+    [2.2 + t * 1.4, 5.4, 0.95],
+    [2.2 + t * 1.4, -5.4, 0.95],
+    [-3.4, 5.2, 1.5],
+    [-3.4, -5.2, 1.5],
+    [3.2, 3.6, 3],
+    [3.2, -3.6, 3],
+    [-6.5, 0, 3.4],
+  ],
+  far = (e) => [
+    [lerp(15, 8.5, e), 3.2, 1.5],
+    [lerp(15, 8.5, e), -3.2, 1.5],
+    [lerp(9, 6.5, e), 3.6, 2.7],
+    [lerp(9, 6.5, e), -3.6, 2.7],
+    [lerp(-9, -7, e), 3, 2.6],
+    [lerp(-9, -7, e), -3, 2.6],
+    [-6.5, 0, 4],
+  ],
+  jump = (e) => [
+    [lerp(9, 5.5, e), 4.2, 0.75],
+    [lerp(9, 5.5, e), -4.2, 0.75],
+    [lerp(11, 8, e), 2.4, 2.4],
+    [lerp(11, 8, e), -2.4, 2.4],
+    [lerp(-8, -6.5, e), 3, 1.9],
+    [lerp(-8, -6.5, e), -3, 1.9],
+    [-6.5, 0, 3.2],
+  ];
+const subject = vec3(0, 0, 0),
+  ideal = vec3(0, 0, 0),
+  tryPos = vec3(0, 0, 0);
+const OVER_CARS = 2.7; // altura a la que un carro pasa por debajo sin tocar la cámara
+/*
+ * Pone en `ideal` dónde va la cámara y dice si hay que cortar. Una toma dura todo lo que pueda: si viene un
+ * carro, primero sube para que pase por debajo; si algo tapa la vista, aguanta un momento por si solo cruza;
+ * y si no hay más remedio, corta a la toma que más rato vaya a estar libre.
+ */
+function frameShot(s, who, list, side, lift, skip, dt) {
+  const at = (n, out, up = 0) => {
+      const [f, lat, h] = list[n];
+      placeAhead(who, f, who.d + side * lat, max(h + lift, up), out);
+      return out;
+    },
+    sees = (p) => firstBlock(subject, p, skip, !!who.cut, who.i) == Infinity,
+    /* cuánto aguanta libre: de 0 (ya está tapada) a 4 */
+    score = (n) => {
+      at(n, tryPos, s.high);
+      if (!roomAt(tryPos) || !sees(tryPos)) return 0;
+      return 1 + roomAt(tryPos, 0.3) + roomAt(tryPos, 0.7) + roomAt(tryPos, 1.1);
+    };
+  s.held = (s.held ?? 9) + dt;
+  let pick = s.take;
+  if (pick == null) s.high = 0;
+  else {
+    at(pick, ideal, s.high);
+    let room = roomAt(ideal);
+    if (!room && !s.high) {
+      at(pick, ideal, OVER_CARS);
+      if ((room = roomAt(ideal))) s.high = OVER_CARS;
+      else at(pick, ideal);
+    }
+    s.hidden = sees(ideal) ? 0 : (s.hidden || 0) + dt;
+    if (room && s.hidden < 0.3) return false;
+    if (room && s.held < 0.6) return false;
+  }
+  let best = 0;
+  for (let n = 0; n < list.length; n++) {
+    const q = score(n);
+    if (q > best) {
+      best = q;
+      pick = n;
+    }
+    if (q == 4) break;
+  }
+  if (best) {
+    at(pick, ideal, s.high);
+    s.take = pick;
+    s.held = s.hidden = 0;
+    return true;
+  }
+  /* todo tapado: se acerca al protagonista hasta quedar delante del estorbo */
+  at(pick ?? 0, ideal);
+  const m = firstBlock(subject, ideal, skip, !!who.cut, who.i);
+  if (m < Infinity)
+    ideal
+      .sub(subject)
+      .setLength(max(2.6, m - 0.7))
+      .add(subject);
+  return !roomAt(camPos);
+}
 export function crashCamera(dt) {
   const s = shot,
-    hit = s.k == 'hit';
+    hit = s.k == 'hit',
+    car = player.car.g.position,
+    me = { s: player.s, d: player.d, cut: player.cut, i: player.i },
+    w = hit ? s.a.w : null,
+    its = hit && { s: s.a.s, d: s.a.d, cut: s.a.cut, i: w.i },
+    skip = hit ? [player, s.a] : [player],
+    shiver = (q) => randRange(-q, q);
+  player.car.g.visible = true;
   if (hit && s.t < 0.75) {
-    const w = s.a.w,
-      f0 = roadFrame(player.cut, player.i, player.ci),
-      tx = f0.tx,
-      tz = f0.tz,
-      half = f0.half,
-      nx = -tz,
-      nz = tx,
-      c = player.car.g.position,
-      mx0 = (w.p.x + c.x) / 2,
-      mz0 = (w.p.z + c.z) / 2,
-      md = (s.a.d + player.d) / 2,
-      cd = clamp(md - s.side * 0 + (md > 0 ? -1 : 1) * 5.4, -half + 0.8, half - 0.8),
-      f = 2.2 + s.t * 1.4;
-    cam.position.set(
-      mx0 + tx * f + nx * (cd - md) + randRange(-0.03, 0.03),
-      c.y + 0.95 + randRange(-0.03, 0.03),
-      mz0 + tz * f + nz * (cd - md),
-    );
+    /* el golpe, de cerca: los dos carros en cuadro */
+    subject.set((w.p.x + car.x) / 2, car.y + 0.65, (w.p.z + car.z) / 2);
+    const mid = { ...me, s: player.s + deltaS(s.a.s - player.s) / 2, d: (s.a.d + player.d) / 2 };
+    frameShot(s, mid, near(s.t), mid.d > 0 ? -1 : 1, 0, skip, dt);
+    cam.position.set(ideal.x + shiver(0.03), ideal.y + shiver(0.03), ideal.z + shiver(0.03));
     cam.up.set(0, 1, 0);
     cam.fov = 46 * (W < H ? 1.35 : 1);
-    cam.lookAt(mx0, c.y + 0.65, mz0);
+    cam.lookAt(subject);
     cam.updateProjectionMatrix();
-    player.car.g.visible = true;
     s.cut = true;
+    s.far = false;
     return;
   }
-  const p = hit ? s.a.w.p : player.car.g.position,
-    f0 = hit ? roadFrame(s.a.cut, s.a.w.i, s.a.w.ci) : roadFrame(player.cut, player.i, player.ci),
-    tx = f0.tx,
-    tz = f0.tz,
-    half = f0.half,
+  if (hit && !s.far) {
+    s.far = true;
+    s.take = null;
+  }
+  const p = hit ? w.p : car,
+    who = hit ? its : me,
+    f0 = roadFrame(who.cut, who.i, hit ? w.ci : player.ci),
+    nx = -f0.tz,
+    nz = f0.tx,
     fy = f0.y,
-    fs = f0.slope,
-    nx = -tz,
-    nz = tx,
-    d = hit ? s.a.d : player.d,
     e = hit ? (s.t - 0.75) / (s.T - 0.75) : s.t / s.T,
-    f = hit ? lerp(15, 8.5, e) : lerp(9, 5.5, e),
-    cd = clamp(d + s.side * (hit ? 3.2 : 4.2), -half + 1, half - 1),
-    lat = cd - d,
-    x = p.x + tx * f + nx * lat,
-    z = p.z + tz * f + nz * lat,
-    floor0 = (hit ? s.a.cut : player.cut) ? cutFloor(x, z) : null,
-    y = (floor0 ?? fy + fs * f) + (hit ? 1.5 + max(0, p.y - fy - 1) * 0.35 : 0.75);
-  if (s.cut) {
-    camPos.set(x, y, z);
-    s.cut = false;
-  } else camPos.lerp(tmpAxis.set(x, y, z), 1 - exp(-(hit ? 5 : 9) * dt));
-  const c = player.car.g.position,
-    m = hit ? 0.16 : 0;
-  camLook.set(lerp(p.x, c.x, m), lerp(p.y, c.y + 0.6, m) + (hit ? 0 : 0.5), lerp(p.z, c.z, m));
+    rise = hit ? max(0, p.y - fy - 1) * 0.35 : 0;
+  subject.set(p.x, p.y + (hit ? 0 : 0.7), p.z);
+  const changed = frameShot(s, who, hit ? far(e) : jump(e), s.side, rise, skip, dt);
+  /* se mueve suave dentro de una toma; entre tomas corta, para no cruzar por dentro de lo que estorbaba */
+  if (s.cut || changed) camPos.copy(ideal);
+  else {
+    camPos.lerp(ideal, 1 - exp(-(hit ? 5 : 9) * dt));
+    if (insideSomething(camPos)) camPos.copy(ideal);
+  }
+  s.cut = false;
+  const m = hit ? 0.16 : 0;
+  camLook.set(lerp(p.x, car.x, m), lerp(p.y, car.y + 0.6, m) + (hit ? 0 : 0.5), lerp(p.z, car.z, m));
   const q = game.shake * 0.12;
-  cam.position.set(camPos.x + randRange(-q, q), camPos.y + randRange(-q, q), camPos.z + randRange(-q, q));
+  cam.position.set(camPos.x + shiver(q), camPos.y + shiver(q), camPos.z + shiver(q));
   cam.up.set(nx * 0.05 * s.side, 1, nz * 0.05 * s.side);
   cam.fov = (hit ? lerp(52, 40, e) : 50) * (W < H ? 1.35 : 1);
   cam.lookAt(camLook);
   cam.updateProjectionMatrix();
-  player.car.g.visible = true;
 }
 export function land() {
   /* en el atajo un metro de `s` no es un metro de camino: se mide el salto por el aire */

@@ -40,6 +40,10 @@ Cada pista es una ficha en `config/tracks.js`: trazado, terreno, ciudad, túnel,
 
 Para sumar una pista, agrega su ficha a `TRACKS`. No metas coordenadas de una pista dentro de `world/`.
 
+## La cámara de acción
+
+Los choques, saltos y trompos se filman desde el medio de la vía, donde pasan carros. `render/cameraGuard.js` sabe qué ocupa cada punto. `crashCamera`, en `physics/wrecks.js`, tiene una lista de tomas y usa la primera libre desde donde se vea al protagonista. Si viene un carro, sube para que pase por debajo; si no alcanza, corta a otra toma en vez de cruzar por dentro.
+
 ## Coordenadas de pista
 
 Casi todo se ubica con dos números en vez de `x, z`:

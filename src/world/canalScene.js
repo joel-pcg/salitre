@@ -287,6 +287,8 @@ function buildCanal() {
       };
     /* en el grupo, +x es la izquierda del que maneja */
     add(new THREE.BoxGeometry(span, 1.1, 9), deckMat, 0, deck + 0.55, 0);
+    /* el tablero también es sólido: para los que salen volando y para la cámara */
+    solidBox('tablero', o.x, o.z, o.h, span / 2, 4.5, o.y + deck, o.y + deck + 2);
     for (const z of [-4.4, 4.4]) add(new THREE.BoxGeometry(span, 0.95, 0.28), deckMat, 0, deck + 1.55, z);
     const face = new THREE.PlaneGeometry(1.7, 1.7);
     const board = (d, mat) => {

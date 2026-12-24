@@ -661,3 +661,76 @@ test('con lluvia el agua va por el centro: frena y hace flotar; por el talud vas
   expect(r.water).toBeLessThan(r.dry - 1);
   expect(r.side).toBeGreaterThan(r.water + 1);
 });
+
+// ---------- Cámara lenta ----------
+
+test('en cámara lenta ningún carro ni pilar atraviesa la cámara', async ({ page }) => {
+  await openTrack(page, 'la');
+  const r = await page.evaluate(() => {
+    const S = window.SALITRE,
+      P = S.P,
+      out = { frames: 0, inside: 0, far: 0 };
+    const solids = [...new Set([...S.CG.values()].flat())];
+    // qué tan metida está la cámara en una caja de carro, calculado aparte del juego
+    const inside = (car) => {
+      const g = car.g.position,
+        h = car.g.rotation.y,
+        dx = S.cam.position.x - g.x,
+        dz = S.cam.position.z - g.z;
+      return (
+        Math.abs(dx * Math.cos(h) - dz * Math.sin(h)) < 1.1 &&
+        Math.abs(dx * Math.sin(h) + dz * Math.cos(h)) < 2.4 &&
+        S.cam.position.y < g.y + 1.5
+      );
+    };
+    const film = () => {
+      for (let i = 0; i < 260; i++) {
+        S.tick(1 / 60);
+        if (!S.shot.k) {
+          if (i > 60) break;
+          continue;
+        }
+        out.frames++;
+        const c = S.cam.position;
+        if (S.agents.some((a) => !a.w && inside(a.car)) || inside(P.car)) out.inside++;
+        for (const o of solids) {
+          const d = Math.hypot(c.x - o.x, c.z - o.z);
+          if (d < (o.r ?? Math.min(o.hw, o.hd)) && c.y > o.y0 && c.y < o.y1) out.inside++;
+        }
+        if (c.distanceTo(P.car.g.position) > 60) out.far++;
+      }
+    };
+    const crash = (s, d, cut) => {
+      window.begin({ mode: 'race', bot: true });
+      const rivals = S.agents.filter((a) => a.type === 'rival'),
+        cars = S.agents.filter((a) => a.type === 'car');
+      S.agents.length = 0;
+      const put = (a, at, lane, v) => {
+        Object.assign(a, { s: at, prog: at, d: lane, td: lane, v, v0: v, cut, takesCut: cut, lane });
+        S.agents.push(a);
+      };
+      if (cut) S.putInCut(s, d);
+      else window.put(s, 58);
+      P.d = d;
+      const q = S.placeOf({ cut, s, d });
+      Object.assign(P, { x: q.x, z: q.z, vx: Math.sin(P.h) * 58, vz: Math.cos(P.h) * 58, vf: 58 });
+      put(rivals[0], s + 9, d, 24);
+      if (!cut)
+        cars.slice(0, 5).forEach((a, i) => put(a, s + 20 + i * 11, [-6.6, 6.6, -2.3, 2.3, 6.6][i], 19));
+      rivals.slice(1, 4).forEach((a, i) => put(a, s - 9 - i * 7, cut ? 0 : -d, 60));
+      film();
+    };
+    for (const s of [160, 420, 1568, 2196, 2700, 3900]) for (const d of [-6, 2]) crash(s, d, false);
+    for (const s of [1060, 1340, 1600]) crash(s, 0, true);
+    // y el salto del canal
+    window.begin({ mode: 'time', bot: true });
+    S.agents.length = 0;
+    S.bot.route = 'cut';
+    window.put(S.cut.s0 - 20, 64);
+    film();
+    return out;
+  });
+  expect(r.frames).toBeGreaterThan(400);
+  expect(r.inside).toBe(0);
+  expect(r.far).toBe(0);
+});

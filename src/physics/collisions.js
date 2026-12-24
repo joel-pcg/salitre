@@ -743,8 +743,9 @@ function playerSolids(A) {
 export function agentSolids(a) {
   if (!a.cut) return;
   const A = agentBody(bodyTmpB, a);
+  const y = a.car.g.position.y;
   for (const o of solidsNear(A.x, A.z)) {
-    if (o.off) continue;
+    if (o.off || o.y1 < y || o.y0 > y + 1.6) continue;
     const B = solidOutline(o);
     B.y0 = -1;
     B.y1 = 9;

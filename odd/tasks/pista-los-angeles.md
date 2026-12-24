@@ -8,6 +8,7 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - S3. Etapa 1: Los Ángeles se maneja completa, "todavía sin decorar": circuito de unos 5 km con centro, autopista, mirador y costa.
 - S4. Etapa 1: selector de pista en el menú y récords separados. Pista abierta desde el principio; la historia sigue en la isla.
 - S5. Etapa 2: atajo por un canal de concreto, con rampa de entrada y pilares; con lluvia baja agua por el centro.
+- S8. La pared del canal se sube; por el lado de la autopista se salta el borde y se cae en la vía.
 - S6. Etapa 3: ciudad por zonas, sin marcas; letras gigantes SALITRE en la loma.
 - S7. Etapa 4: lluvia, ajustes y publicar.
 
@@ -16,6 +17,7 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - [x] T2 (S2) pista como datos, isla idéntica. Ruta: inline. 28,718 objetos antes y después, 0 movidos; misma carrera
 - [x] T3 (S3, S4) Los Ángeles manejable, selector y récords. Ruta: inline. Vuelta del piloto: 75.5 s; 2 carreras y 1 persecución completas
 - [x] T4 (S5, S1) el canal. Ruta: inline. Piloto: gana 0.97 s en seco, pierde 0.37 s con lluvia (premio 30% nitro). 100,800 pasos al azar sin salirse; 3 partidas completas. Isla: 0 objetos movidos
+- [ ] T7 (S8) la pared del canal como rampa. Ruta: inline
 - [ ] T5 (S6) la ciudad
 - [ ] T6 (S7) lluvia, ajustes y publicar
 
@@ -23,3 +25,5 @@ Entrega: `ask-on-risk`; publicar (push, merge) lo decide el usuario. Pruebas: `n
 - L1 (2026-12-24) Pedido original: "crear otras pista donde correr tipo, monaco, alemania los angeles obviamente con sus respetivos atajos y eso". Diseño aprobado con: "Dale etapa 1 / co el tema de atajo igual los objetos que saln alli tiene que tener el colaiders y las fisicas.."
 - L2 (2026-12-24) Etapa 1 terminada. El canal reserva la franja x 470..770, z < 440 en la ficha (`city.skip`). Siguiente: T4.
 - L3 (2026-12-24) "Dale al canal". Etapa 2 terminada. Siguiente: T5, la ciudad propia.
+- L4 (2026-12-24) Pedido: "deberias ajustar la camara para que no traspase ningun objeto cuando llega el momento de hace el slow motion ya sea por salto o por chocar uno cualquiera". Medido con rayos contra la geometría: antes 9 de 688 cuadros con problemas; después 0 de 1,021.
+- L5 (2026-12-24) Pedido: "que no haya como un collider con las paredes, sino que pueda como subir por la pared y saltar y caer en la pista de nuevo". Es S8, T7.
