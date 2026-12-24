@@ -30,6 +30,16 @@
 
 La simulación no depende del dibujo. Por eso las pruebas corren carreras completas en segundos.
 
+## Las pistas
+
+Cada pista es una ficha en `config/tracks.js`: trazado, terreno, ciudad, túnel, letreros, luz y atajo. `world/` lee la ficha elegida una sola vez, al cargar. Para cambiar de pista se guarda la nueva y se recarga la página; así no hace falta desmontar el mundo.
+
+- `?pista=la` en la dirección abre una pista sin guardarla. Lo usan las pruebas.
+- Los récords van por pista: `recordKey('lap')`. La isla conserva los nombres de siempre.
+- La historia siempre se corre en la isla.
+
+Para sumar una pista, agrega su ficha a `TRACKS`. No metas coordenadas de una pista dentro de `world/`.
+
 ## Coordenadas de pista
 
 Casi todo se ubica con dos números en vez de `x, z`:
@@ -86,6 +96,6 @@ El código nació compacto y conserva nombres cortos en las variables locales y 
 
 ## Lo que sigue
 
-- **Pistas como datos.** Hoy la isla está escrita dentro de `world/`. Para tener varias pistas, cada una debe ser una definición (trazado, bioma, ciudad, vegetación y cordillera) y `world/` debe construirla y desmontarla.
+- **Atajo de Los Ángeles.** El canal de concreto, con pilares y agua cuando llueve.
 - **Más atajos.** `world/shortcut.js` describe uno solo. Para tener varios, `cut` debe pasar de sí o no a decir cuál.
 - **Modelos glTF.** `cars/model.js` devuelve un objeto con el grupo, la pintura y las ruedas. Un cargador que devuelva lo mismo puede reemplazarlo carro por carro.

@@ -1,6 +1,7 @@
 import { game } from '../core/game.js';
 import { abs, hypot, max } from '../core/util.js';
 import { CARS } from '../config/data.js';
+import { track } from '../config/tracks.js';
 import { cam, gl, scene } from '../render/renderer.js';
 import { size } from '../render/post.js';
 import { STEP, cornerSpeed, curvature, deltaS, trackAt, trackLength } from '../world/track.js';
@@ -92,6 +93,7 @@ window.SALITRE = {
   at: trackAt,
   cut: shortcut,
   mudPools,
+  track,
   nearCut: (x, z) => projectCut(x, z, 0, {}, cutPath.n),
   hitSolids: (o, v) => topple(o, 1, 0, v),
   /** Piedras y postes que asoman en el atajo y no tienen cómo chocarse. Debe estar vacío. */

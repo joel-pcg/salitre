@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PI, abs, atan2, color3, cos, randRange, rnd, sin, smooth, vec3 } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
+import { track } from '../config/tracks.js';
 import { NOISE, scene, skyUniforms } from '../render/renderer.js';
 import { STEP, TRACK_N, atA, atB, fbm2, ground, slopes, strip, trackAt, trackPoints } from './track.js';
 import { canvasTexture, photoMaterial, photos, speckle } from './textures.js';
@@ -111,7 +112,7 @@ export const birdUniforms = { t: windUniform, v: { value: 1 } };
     p = [],
     o = [];
   for (let i = 0; i < n; i++) {
-    const c = [randRange(-300, 760), randRange(26, 60), randRange(500, 640), randRange(0, 99)],
+    const c = [randRange(...track.birds.x), randRange(26, 60), randRange(...track.birds.z), randRange(0, 99)],
       r = randRange(14, 60);
     for (const s of [-1, 1])
       for (const [a, b, z] of [
@@ -238,7 +239,7 @@ export const splash = (() => {
   const a = [],
     p = [];
   for (let i = 0; i < TRACK_N; i += 17) {
-    if (trackPoints[i].z < -486 && trackPoints[i].x > 286 && trackPoints[i].x < 564) continue;
+    if (track.lampless?.(trackPoints[i])) continue;
     const s = (i / 17) % 2 ? 1 : -1,
       o = trackAt(i * STEP, s * (ROAD_HALF + 1.4), atA);
     if (blocksCut(o.x, o.z, 2)) continue;
@@ -286,11 +287,11 @@ export const splash = (() => {
 }
 /* galería de la loma */
 const tunnelIndexes = [];
-for (let i = 0; i < TRACK_N; i++)
-  if (trackPoints[i].z < -490 && trackPoints[i].x > 290 && trackPoints[i].x < 560) tunnelIndexes.push(i);
-export const tunnelStart = tunnelIndexes[0],
-  tunnelEnd = tunnelIndexes[tunnelIndexes.length - 1];
-{
+for (let i = 0; i < TRACK_N; i++) if (track.tunnel?.(trackPoints[i])) tunnelIndexes.push(i);
+/* sin túnel los dos quedan fuera de la vía, y ningún tramo cae adentro */
+export const tunnelStart = tunnelIndexes[0] ?? -999,
+  tunnelEnd = tunnelIndexes.at(-1) ?? -999;
+if (track.tunnel) {
   const tun = (w, h, f, lit) => {
     const t = canvasTexture(w, h, f);
     return photoMaterial(
@@ -455,7 +456,7 @@ export const tunnelStart = tunnelIndexes[0],
 }
 export const roofed = (i) => i >= tunnelStart - 1 && i <= tunnelEnd + 1;
 /* ---------- Túnel: tubería, extractores, señales y reflectores ---------- */
-{
+if (track.tunnel) {
   const pipe = (d, y, r, c) =>
     strip(
       [...Array(9).keys()].map((i) => [d + cos((i / 8) * 2 * PI) * r, y + sin((i / 8) * 2 * PI) * r]),

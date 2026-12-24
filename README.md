@@ -34,6 +34,7 @@ También funciona con control y con pantalla táctil.
 
 ## Qué trae
 
+- **Dos pistas:** la isla y Los Ángeles, cada una con sus récords.
 - **Cuatro modos:** historia de seis capítulos, carrera contra cinco rivales, persecución policial y contrarreloj.
 - **Cuatro ambientes:** día, tarde, noche y lluvia.
 - **Garaje:** mejoras de potencia y estilo que se compran con lo que ganas.

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { game } from '../core/game.js';
 import { $, abs, min, randRange, store } from '../core/util.js';
 import { AMBIENCES, RIVALS } from '../config/data.js';
+import { switchTrack, track } from '../config/tracks.js';
 import { cam, scene } from '../render/renderer.js';
 import { atA, deltaS, wrapS } from '../world/track.js';
 import { roadAt } from '../world/shortcut.js';
@@ -96,6 +97,11 @@ export function startRace() {
   game.anchorTime = 0;
   game.timeScale = 1;
   if (settings.mode == 'story' && !game.mission) {
+    if (track.id != 'isla') {
+      store.set('sel', settings);
+      switchTrack('isla', 'historia');
+      return;
+    }
     $('menu').hidden = true;
     storyMenu();
     return;

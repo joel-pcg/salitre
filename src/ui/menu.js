@@ -1,5 +1,6 @@
 import { $, fmt, min, store } from '../core/util.js';
 import { AMBIENCES, CARS, MODES } from '../config/data.js';
+import { TRACKS, recordKey, switchTrack, track } from '../config/tracks.js';
 import { settings } from '../game/state.js';
 import { currentBuild, garageData, money, toggleGarage } from '../game/garage.js';
 import { setAmbience } from '../game/ambience.js';
@@ -50,6 +51,24 @@ export function renderMenu() {
   );
   $('difs').hidden = settings.mode != 'race';
   segmented('modes', MODES, 'mode');
+  $('tagline').textContent = track.tagline;
+  $('pistas').replaceChildren(
+    ...TRACKS.map((t) => {
+      const b = document.createElement('button');
+      b.textContent = t.name;
+      b.setAttribute('aria-pressed', t === track);
+      b.onclick = () => {
+        if (t === track) return;
+        store.set('sel', settings);
+        $('go').disabled = true;
+        $('go').textContent = 'Cargando ' + t.name + '…';
+        switchTrack(t.id);
+      };
+      return b;
+    }),
+  );
+  /* la historia se corre en la isla */
+  $('pistas').hidden = settings.mode == 'story';
   segmented(
     'ambs',
     Object.entries(AMBIENCES).map(([k, a]) => [k, a.n]),
@@ -58,7 +77,8 @@ export function renderMenu() {
   $('ambs').hidden = settings.mode == 'story';
   $('go').textContent =
     settings.mode == 'story' ? (storyProgress ? 'Seguir la historia' : 'Empezar la historia') : 'Arrancar';
-  const r = settings.mode == 'story' ? 0 : settings.mode == 'chase' ? store.get('chase', 0) : bestLap;
+  const r =
+    settings.mode == 'story' ? 0 : settings.mode == 'chase' ? store.get(recordKey('chase'), 0) : bestLap;
   $('hint').textContent =
     MODES.find((m) => m[0] == settings.mode)[2] +
     (r ? ' Récord: ' + (settings.mode == 'chase' ? r + ' puntos.' : fmt(r) + '.') : '');

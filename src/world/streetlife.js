@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PI, abs, atan2, color3, cos, lerp, randRange, rnd, sin, vec3 } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
+import { track } from '../config/tracks.js';
 import { scene } from '../render/renderer.js';
 import { STEP, TRACK_N, atA, curvature, deltaS, trackAt, wrapIndex } from './track.js';
 import { inMouth } from './shortcut.js';
@@ -190,13 +191,15 @@ import { Panels, carGeometry, carPaint, shadowGeo, shadowMat } from '../cars/mod
   const Y = [],
     Ve = [];
   for (let i = 0; i < 14; i++)
-    Y.push({ m: matrix4(randRange(-600, 560), 0.1, randRange(585, 700), 0, randRange(0, 6)) });
+    Y.push({
+      m: matrix4(randRange(...track.boats.near.x), 0.1, randRange(...track.boats.near.z), 0, randRange(0, 6)),
+    });
   for (let i = 0; i < 8; i++)
     Ve.push({
       m: matrix4(
-        randRange(-700, 1100),
+        randRange(...track.boats.far.x),
         0.2,
-        randRange(730, 1250),
+        randRange(...track.boats.far.z),
         0,
         randRange(0, 6),
         randRange(-0.06, 0.06),
@@ -204,9 +207,8 @@ import { Panels, carGeometry, carPaint, shadowGeo, shadowMat } from '../cars/mod
     });
   instancedChunks([[yola, vertexColorMat]], Y, 1500);
   instancedChunks([[vel, vertexColorMat]], Ve, 3000);
-  {
-    const lx = 835,
-      lz = 470,
+  if (track.lighthouse) {
+    const [lx, lz] = track.lighthouse,
       L = [];
     for (let i = 0; i < 7; i++)
       L.push(

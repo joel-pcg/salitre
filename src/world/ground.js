@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PI, abs, randRange, rnd, smooth } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
+import { track } from '../config/tracks.js';
 import { NOISE, scene } from '../render/renderer.js';
 import { TRACK_N, curvature, ground, strip, trackPoints, wrapIndex } from './track.js';
 import { mouths } from './shortcut.js';
@@ -91,7 +92,7 @@ roadMat.onBeforeCompile = (h) => {
     )
     .replace(
       '#include <roughnessmap_fragment>',
-      `float pu=fbm(vW.xz*.16);float dry=smoothstep(-488.,-494.,vW.z)*smoothstep(286.,292.,vW.x)*smoothstep(566.,560.,vW.x);float wt=wet*(1.-.8*dry);float pd=smoothstep(.46,.62,pu)*wt;float roughnessFactor=mix(clamp(roughness-.2*smoothstep(.35,.7,fbm(vW.xz*vec2(.5,.5)+4.))+.9*(pl-.08),.35,1.),.06,pd);diffuseColor.rgb*=mix(1.,.45,pd);`,
+      `float pu=fbm(vW.xz*.16);float dry=${track.dryRoad || '0.'};float wt=wet*(1.-.8*dry);float pd=smoothstep(.46,.62,pu)*wt;float roughnessFactor=mix(clamp(roughness-.2*smoothstep(.35,.7,fbm(vW.xz*vec2(.5,.5)+4.))+.9*(pl-.08),.35,1.),.06,pd);diffuseColor.rgb*=mix(1.,.45,pd);`,
     )
     .replace(
       '#include <normal_fragment_maps>',
@@ -116,9 +117,9 @@ strip(
 );
 /* tramo urbano: del km final a la salida del centro */
 export let urbanEnd = 0;
-while (trackPoints[urbanEnd].z > -20) urbanEnd++;
+while (!track.leavesCity(trackPoints[urbanEnd])) urbanEnd++;
 export let urbanStart = TRACK_N - 1;
-while (trackPoints[urbanStart].z > 40) urbanStart--;
+while (!track.outsideCity(trackPoints[urbanStart])) urbanStart--;
 urbanStart++;
 export const isUrban = (i) => {
   i = wrapIndex(i);

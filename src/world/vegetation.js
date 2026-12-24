@@ -16,6 +16,7 @@ import {
   sqrt,
   vec3,
 } from '../core/util.js';
+import { track } from '../config/tracks.js';
 import { ROAD_HALF } from '../config/data.js';
 import { NOISE } from '../render/renderer.js';
 import {
@@ -441,8 +442,8 @@ const tint = (a, b) => color3(a).lerp(color3(b), rnd()),
         );
       }
   for (let i = 0; i < 260; i++) {
-    const x = randRange(-900, 950),
-      z = randRange(150, 640),
+    const x = randRange(...track.beach.x),
+      z = randRange(...track.beach.z),
       q = ground(x, z);
     if (q.out && q.y > 1.6 && q.y < 6 && q.n.r > 19) {
       const k = randRange(0.8, 1.3);
@@ -570,9 +571,9 @@ const tint = (a, b) => color3(a).lerp(color3(b), rnd()),
   };
   const G = [[], [], [], [], [], []],
     all = [];
-  for (let i = 0; i < 34000 && all.length < 2300; i++) {
-    const x = randRange(-1000, 1000),
-      z = randRange(-950, 60),
+  for (let i = 0; i < 34000 && all.length < track.forest.max; i++) {
+    const x = randRange(...track.forest.x),
+      z = randRange(...track.forest.z),
       q = ground(x, z);
     if (
       q.n.r < 17.5 ||

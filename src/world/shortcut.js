@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { abs, atan2, clamp, floor, hypot, lerp, max, min, smooth, sqrt, vec3, wrapA } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
-import { STEP, slopes, tanX, tanZ, terrainCuts, trackAt, trackPoints, wrapIndex } from './track.js';
+import { track } from '../config/tracks.js';
+import { STEP, TRACK_N, slopes, tanX, tanZ, terrainCuts, trackAt, trackPoints, wrapIndex } from './track.js';
 
-/* ---------- Atajo: La Cañada ---------- */
+/* ---------- Atajo ---------- */
 /*
- * Un segundo camino que sale de la vía en `s0` y vuelve en `s1`, cortando la loma por dentro.
+ * Un segundo camino que sale de la vía en `s0` y vuelve en `s1`, cortando por dentro. Su forma viene
+ * en la ficha de la pista (`config/tracks.js`). Sin atajo, estas listas quedan vacías y nadie entra.
  *
  * Todo lo demás del juego (posiciones, vueltas, radar, distancias) sigue contando en metros de
  * la vía principal. Por eso cada punto del atajo sabe a qué metro `s` de la vía equivale: el que
@@ -18,33 +20,24 @@ const onRoad = (s, d) => {
   const o = trackAt(s, d, {});
   return vec3(o.x, 0, o.z);
 };
-const curve = new THREE.CatmullRomCurve3(
-  [
-    onRoad(1560, -3.6),
-    onRoad(1588, -5.4),
-    onRoad(1614, -10),
-    vec3(555, 0, -252),
-    vec3(572, 0, -316),
-    vec3(579, 0, -368),
-    vec3(589, 0, -416),
-    vec3(598, 0, -454),
-    vec3(599, 0, -485),
-    onRoad(2007, -14.7),
-    onRoad(2025, -8.6),
-    onRoad(2043, -3.8),
-  ],
-  false,
-  'centripetal',
-);
-curve.arcLengthDivisions = 1200;
-const N = 160,
-  raw = curve.getSpacedPoints(N);
-export const cutLength = curve.getLength(),
-  CUT_STEP = cutLength / N;
+const def = track.shortcut;
+export const hasCut = !!def;
+const curve =
+  def &&
+  new THREE.CatmullRomCurve3(
+    def.points.map((p) => (p.road ? onRoad(...p.road) : vec3(p[0], 0, p[1]))),
+    false,
+    'centripetal',
+  );
+if (def) curve.arcLengthDivisions = 1200;
+const N = def ? 160 : 0,
+  raw = def ? curve.getSpacedPoints(N) : [];
+export const cutLength = def ? curve.getLength() : 0,
+  CUT_STEP = def ? cutLength / N : 1;
 
 /** Arreglos por punto: posición, dirección, pendiente, curva, `s` equivalente y lado `dm` respecto a la vía. */
 export const cutPath = {
-  n: N + 1,
+  n: raw.length,
   x: raw.map((p) => p.x),
   z: raw.map((p) => p.z),
   y: [],
@@ -56,7 +49,7 @@ export const cutPath = {
   s: [],
   dm: [],
 };
-{
+if (def) {
   const P = cutPath,
     at = (l, i) => l[clamp(i, 0, N)];
   for (let i = 0; i <= N; i++) {
@@ -71,7 +64,7 @@ export const cutPath = {
   for (let i = 0; i <= N; i++) {
     let b = 1e12,
       k = 0;
-    for (let j = floor(1500 / STEP); j < 2120 / STEP; j++) {
+    for (let j = 0; j < TRACK_N; j++) {
       const q = trackPoints[j],
         d = (q.x - P.x[i]) ** 2 + (q.z - P.z[i]) ** 2;
       if (d < b) {
@@ -113,8 +106,8 @@ export const cutPath = {
     P.speed[i] = min(P.speed[i], sqrt(P.speed[i + 1] ** 2 + 2 * 20 * CUT_STEP));
 }
 export const shortcut = {
-  s0: cutPath.s[0],
-  s1: cutPath.s[N],
+  s0: def ? cutPath.s[0] : Infinity,
+  s1: def ? cutPath.s[N] : -Infinity,
 };
 /** Punto del atajo (con decimales) que equivale al metro `s` de la vía. */
 export function cutIndex(s) {
@@ -227,7 +220,7 @@ export function cutDistance(x, z) {
 }
 /** Tramos de la vía `[desde, hasta]`, en índices, sin muro del lado izquierdo. */
 export const mouths = [];
-{
+if (def) {
   let a = -1;
   for (let i = floor(shortcut.s0 / STEP) - 4; i < shortcut.s1 / STEP + 4; i++) {
     const o = trackAt(i * STEP, -ROAD_HALF - 0.4, {}),
@@ -249,22 +242,12 @@ export const noses = mouths.map(([a, b], i) => {
 
 /* ---------- Barreras de troncos ---------- */
 /* `lane` es el lado libre a la altura de cada barrera: lo usan los rivales y el piloto automático */
-export const cutGates = [
-  { s: 1690, lane: 2 },
-  { s: 1794, lane: -2 },
-  { s: 1892, lane: 2 },
-];
+export const cutGates = def?.gates || [];
 
 /* ---------- Lodo ---------- */
 /* charcos que se forman cuando llueve: `d` hacia el lado y `r` de radio, en metros. Siempre queda
    por dónde esquivarlos. La física y el dibujo usan estos mismos números: lo que ves es lo que pisas */
-export const mudPools = [
-  { s: 1652, d: -1.9, r: 2.3 },
-  { s: 1742, d: 1.5, r: 2.7 },
-  { s: 1846, d: -1.8, r: 2.6 },
-  { s: 1934, d: 2, r: 2.3 },
-  { s: 1968, d: -1.7, r: 2.5 },
-];
+export const mudPools = (def?.pools || []).map((p) => ({ ...p }));
 for (const p of mudPools) {
   const o = cutAt(p.s, p.d, {});
   p.x = o.x;
@@ -279,13 +262,14 @@ export function mudDepth(x, z) {
 
 /* ---------- La loma se abre ---------- */
 /* el terreno baja hasta el camino y sube como cañón; donde está la vía, manda la vía */
-terrainCuts.push((x, z, y) => {
-  if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) return y;
-  projectAnywhere(x, z);
-  const r = probe.r;
-  if (r > 40) return y;
-  return lerp(min(y, probe.y - 0.7), y, smooth(CUT_HALF + 8, 40, r) ** 1.35);
-});
+if (def)
+  terrainCuts.push((x, z, y) => {
+    if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) return y;
+    projectAnywhere(x, z);
+    const r = probe.r;
+    if (r > 40) return y;
+    return lerp(min(y, probe.y - 0.7), y, smooth(CUT_HALF + 8, 40, r) ** 1.35);
+  });
 /** Altura del piso si el punto cae en el camino de tierra; si no, `null`. */
 export function cutFloor(x, z) {
   if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) return null;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PI, abs, color3, cos, randRange, rnd, sin } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
+import { track } from '../config/tracks.js';
 import { scene } from '../render/renderer.js';
 import { STEP, TRACK_N, atA, atB, curvature, deltaS, trackAt } from './track.js';
 import { inMouth } from './shortcut.js';
@@ -220,13 +221,7 @@ board(
   ln.receiveShadow = true;
   scene.add(ln);
 }
-[
-  ['Colmado', 'La Esquina', 520, '#12a596', '#fff6ea'],
-  ['Frío frío', 'de tamarindo', 1080, '#f2b705', '#3b1420'],
-  ['Radio Marea', '99.9', 1900, '#1d3fb8', '#ffd08a'],
-  ['Gomas', 'El Primo', 3050, '#fff6ea', '#e4553f'],
-  ['Playa', 'La Boya, 2 km', 3900, '#e4553f', '#fff6ea'],
-].forEach(([a, b, s, bg, fg], i) =>
+track.signs.forEach(([a, b, s, bg, fg], i) =>
   board(
     s,
     i % 2 ? -17 : 17,

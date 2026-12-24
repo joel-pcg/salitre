@@ -1,34 +1,11 @@
 import * as THREE from 'three';
 import { abs, atan2, floor, hypot, lerp, max, min, sin, smooth, sqrt, vec3, wrapA } from '../core/util.js';
+import { track } from '../config/tracks.js';
 import { scene } from '../render/renderer.js';
 
 /* ---------- Pista ---------- */
-const CONTROL_POINTS = [
-  [-250, 5, 468],
-  [50, 5, 455],
-  [330, 5, 478],
-  [560, 6, 440],
-  [715, 8, 300],
-  [705, 9, 90],
-  [560, 12, -30],
-  [555, 20, -200],
-  [690, 32, -370],
-  [570, 44, -540],
-  [320, 50, -535],
-  [150, 46, -390],
-  [-30, 42, -330],
-  [-180, 48, -460],
-  [-390, 40, -545],
-  [-610, 30, -430],
-  [-600, 20, -210],
-  [-430, 13, -70],
-  [-470, 9, 110],
-  [-690, 7, 200],
-  [-745, 6, 330],
-  [-560, 5, 440],
-];
 const curve = new THREE.CatmullRomCurve3(
-  CONTROL_POINTS.map((p) => vec3(...p)),
+  track.points.map((p) => vec3(...p)),
   true,
   'centripetal',
 );
@@ -125,16 +102,8 @@ export const terrainCuts = [];
 export function ground(x, z) {
   const n = nearestTrack(x, z),
     y = trackPoints[n.k].y,
-    out = n.d > 0,
-    no = 1 - smooth(-160, 60, z);
-  const hill = y + (fbm2(x * 0.006 + 9, z * 0.006) * 150 - 28) * no;
-  let w;
-  if (out) {
-    const mount = lerp(-14, hill, no) - smooth(180, 420, n.r) * 160;
-    w = mount;
-  } else w = lerp(5.5, hill, no);
-  const near0 = out && no < 0.5 ? 22 : 17;
-  let gy = lerp(y - 0.7, w, smooth(near0, out && no < 0.5 ? 62 : 110, n.r));
+    { far, from, to, no, out } = track.terrain(x, z, { r: n.r, d: n.d, y }, fbm2);
+  let gy = lerp(y - 0.7, far, smooth(from, to, n.r));
   for (const cut of terrainCuts) gy = cut(x, z, gy);
   return { y: gy, n, no, out };
 }

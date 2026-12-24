@@ -1,5 +1,6 @@
 import { game } from '../core/game.js';
 import { $, abs, floor, fmt, max, min } from '../core/util.js';
+import { track } from '../config/tracks.js';
 import { TRACK_N, trackPoints, wrapIndex } from '../world/track.js';
 import { cutPath } from '../world/shortcut.js';
 import { player } from '../game/state.js';
@@ -11,8 +12,8 @@ import { gear } from '../game/loop.js';
 
 /* ---------- HUD ---------- */
 const mapCtx = $('map').getContext('2d'),
-  mapX = (x) => 150 + (x + 10) * 0.182,
-  mapZ = (z) => 120 + (z + 35) * 0.182;
+  mapX = (x) => 150 + (x + track.map.x) * track.map.scale,
+  mapZ = (z) => 120 + (z + track.map.z) * track.map.scale;
 let hudTimer = 0;
 export function hud(dt) {
   game.messageTime -= dt;

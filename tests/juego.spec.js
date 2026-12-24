@@ -467,3 +467,79 @@ test('nada sólido asoma en el camino del atajo sin poder chocarse', async ({ pa
   const ghosts = await page.evaluate(() => window.SALITRE.ghosts());
   expect(ghosts).toEqual([]);
 });
+
+// ---------- Varias pistas ----------
+
+// El reloj de animación está apagado en las pruebas, y `waitForFunction` lo usa por defecto:
+// por eso aquí se revisa por tiempo.
+const trackReady = (page, id) =>
+  page.waitForFunction((id) => window.SALITRE?.track.id === id, id, { polling: 100, timeout: 20_000 });
+const openTrack = async (page, id) => {
+  await page.goto('/?pista=' + id);
+  await trackReady(page, id);
+};
+
+test('Los Ángeles se corre completa sin salirse de la vía', async ({ page }) => {
+  await openTrack(page, 'la');
+  const r = await page.evaluate(() => {
+    const S = window.SALITRE;
+    Object.assign(S.sel, { mode: 'time', car: 0, dif: 1 });
+    S.auto = true;
+    S.start();
+    let t = 0,
+      outside = 0,
+      jump = 0;
+    while (!S.laps.length && t < 130) {
+      const prog = S.P.prog;
+      S.tick(1 / 60);
+      t += 1 / 60;
+      outside = Math.max(outside, S.outsideRoad());
+      jump = Math.max(jump, Math.abs(S.P.prog - prog));
+    }
+    return { lap: S.laps[0], outside, jump, length: S.L };
+  });
+  expect(r.length).toBeGreaterThan(4500);
+  expect(r.lap).toBeGreaterThan(55);
+  expect(r.lap).toBeLessThan(95);
+  expect(r.outside).toBeLessThan(0.3);
+  expect(r.jump).toBeLessThan(4);
+});
+
+test('se cambia de pista en el menú, y cada una guarda su récord', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('salitre-lap', '70'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Contrarreloj' }).click();
+  await expect(page.locator('#hint')).toContainText('1:10.00');
+  await page.getByRole('button', { name: 'Los Ángeles' }).click();
+  await trackReady(page, 'la');
+  await expect(page.locator('#pistas [aria-pressed=true]')).toHaveText('Los Ángeles');
+  await expect(page.locator('#hint')).not.toContainText('Récord');
+  await page.reload();
+  await trackReady(page, 'la');
+});
+
+test('la historia pedida desde Los Ángeles se abre en la isla', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('salitre-pista', '"la"'));
+  await page.reload();
+  await trackReady(page, 'la');
+  await page.getByRole('button', { name: 'Historia', exact: true }).click();
+  await expect(page.locator('#pistas')).toBeHidden();
+  await page.locator('#go').click();
+  await trackReady(page, 'isla');
+  await expect(page.locator('#story')).toBeVisible();
+});
+
+test('el menú cabe completo en una pantalla de laptop y en un teléfono', async ({ page }) => {
+  await page.getByRole('button', { name: 'Carrera', exact: true }).click();
+  for (const size of [
+    { width: 1200, height: 750 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    const hidden = await page.evaluate(() => {
+      const p = document.getElementById('pick');
+      return p.scrollHeight - p.clientHeight;
+    });
+    expect(hidden).toBeLessThanOrEqual(1);
+  }
+});

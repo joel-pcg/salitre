@@ -1,4 +1,5 @@
 import { game } from '../core/game.js';
+import { track } from './tracks.js';
 
 /* ---------- Datos del juego ---------- */
 export const CARS = [
@@ -114,6 +115,8 @@ export const AMBIENCES = {
     sat: 0.8,
   },
 };
+/* cada pista puede teñir los ambientes a su manera */
+for (const k in track.light) Object.assign(AMBIENCES[k], track.light[k]);
 export const RIVALS = [
   ['Chispa', '#f2b705', 'wedge', 0.93],
   ['Doña Tormenta', '#7d2bd0', 'coupe', 0.912],

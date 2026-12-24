@@ -1,5 +1,6 @@
 import { game } from '../core/game.js';
 import { $, PI, abs, atan2, cos, floor, fmt, max, min, randRange, rnd, store } from '../core/util.js';
+import { recordKey } from '../config/tracks.js';
 import { scene } from '../render/renderer.js';
 import { deltaS, trackLength, wrapS } from '../world/track.js';
 import { roadFrame, sameRoad, shortcut } from '../world/shortcut.js';
@@ -83,9 +84,9 @@ export function rules(dt) {
     if (n > game.laps.length && player.prog > 0) {
       game.laps.push(game.lapTime);
       if (game.mode == 'time' && !game.mission) earnMoney(400);
-      const b = store.get('lap', null);
+      const b = store.get(recordKey('lap'), null);
       if (!game.mission && !bot.used && (b == null || game.lapTime < b)) {
-        store.set('lap', game.lapTime);
+        store.set(recordKey('lap'), game.lapTime);
         bestLap = game.lapTime;
         bigMessage('Vuelta récord ' + fmt(game.lapTime), 2.2);
       } else
@@ -168,7 +169,7 @@ game.finalRank = null;
 export const currentRank = () =>
   game.finalRank ??
   1 + game.agents.filter((a) => a.type == 'rival' && (a.fin || a.prog > player.prog)).length;
-export let bestLap = store.get('lap', null);
+export let bestLap = store.get(recordKey('lap'), null);
 export let earnings = 0;
 /* la foto de llegada: posiciones y tiempos se fijan en el instante en que cruzas */
 export function finish(ok) {
@@ -213,8 +214,8 @@ export function finish(ok) {
   afterReplay(() => {
     if (game.state != 'end') return;
     if (game.mode == 'chase') {
-      const b = max(store.get('chase', 0), Math.round(game.score));
-      if (!bot.used) store.set('chase', b);
+      const b = max(store.get(recordKey('chase'), 0), Math.round(game.score));
+      if (!bot.used) store.set(recordKey('chase'), b);
       showPanel(
         'Te trancaron',
         [

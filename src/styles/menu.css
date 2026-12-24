@@ -59,8 +59,9 @@ h1 {
 }
 #stats {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
+  grid-template: auto auto / repeat(3, 1fr);
+  grid-auto-flow: column;
+  gap: 4px 14px;
   align-items: center;
   margin: 10px 0;
   font-size: 16px;
@@ -137,6 +138,24 @@ h1 {
 @media (max-width: 820px), (pointer: coarse) {
   #keys {
     display: none;
+  }
+}
+/* que las cinco filas de opciones quepan sin tener que rodar */
+@media (max-height: 860px) {
+  #pick {
+    padding: 12px 16px 14px;
+  }
+  .seg button {
+    min-height: 38px;
+  }
+  .row {
+    margin-top: 6px;
+  }
+  #hint {
+    font-size: 15px;
+  }
+  #pick .go {
+    min-height: 50px;
   }
 }
 @media (max-height: 560px) {

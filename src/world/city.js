@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PI, abs, atan2, color3, cos, exp, floor, lerp, max, randRange, rnd, sin } from '../core/util.js';
 import { ROAD_HALF } from '../config/data.js';
+import { track } from '../config/tracks.js';
 import { NOISE, scene } from '../render/renderer.js';
 import { STEP, TRACK_N, atA, curvature, deltaS, ground, hash2, trackAt, wrapIndex } from './track.js';
 import { canvasTexture, photoMaterial, photos, speckle } from './textures.js';
@@ -498,7 +499,7 @@ const concreteMat = photoMaterial(
         o = trackAt(m * STEP, s * (ROAD_HALF + 8.8 + d / 2 + 0.5), atA);
       const q = ground(o.x, o.z);
       if (
-        !(s > 0 && o.z > 395) &&
+        !track.city.keepOut(s, o.z) &&
         q.y > 2.6 &&
         q.n.r > ROAD_HALF + 8 + d / 2 - 1.5 &&
         abs(curvature[wrapIndex(m | 0)]) < 0.013 &&
@@ -507,16 +508,26 @@ const concreteMat = photoMaterial(
         bld(o.x, o.z, d, w, randRange(8, 20) + (rnd() < 0.18 ? randRange(14, 34) : 0), o.y, o.h, true);
       i += n;
     }
-  for (let x = -620; x < 900; x += 31)
-    for (let z = -90; z < 430; z += 31) {
+  const { x: gx, z: gz, core, tall, skip } = track.city;
+  for (let x = gx[0]; x < gx[1]; x += 31)
+    for (let z = gz[0]; z < gz[1]; z += 31) {
       const X = x + randRange(-4, 4),
         Z = z + randRange(-4, 4),
         q = ground(X, Z),
         w = randRange(14, 22),
         d = randRange(14, 22);
-      if (q.n.r < 44 + max(w, d) / 2 || q.y < 3 || (q.out && q.n.r > 70)) continue;
-      const c = exp(-(((X - 300) / 250) ** 2 + ((Z - 190) / 140) ** 2));
-      bld(X, Z, w, d, randRange(8, 18) + c * randRange(12, 105), q.y - 0.5, rnd() < 0.5 ? 0.12 : -0.1, false);
+      if (q.n.r < 44 + max(w, d) / 2 || q.y < 3 || (q.out && q.n.r > 70) || skip?.(X, Z)) continue;
+      const c = exp(-(((X - core[0]) / core[1]) ** 2 + ((Z - core[2]) / core[3]) ** 2));
+      bld(
+        X,
+        Z,
+        w,
+        d,
+        randRange(8, 18) + c * randRange(12, tall),
+        q.y - 0.5,
+        rnd() < 0.5 ? 0.12 : -0.1,
+        false,
+      );
     }
   F.forEach((f, i) => f.mesh(facadeMats[i]));
   Sh.mesh(shopMat);
