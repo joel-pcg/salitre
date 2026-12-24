@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Salitre carreras de costa</title>
+    <meta
+      name="description"
+      content="Salitre es un juego original de carreras callejeras arcade en 3D hecho con Three.js. Se escoge carro, se mejora y se pinta en el garaje, y se elige modo (historia original de seis capítulos, carrera contra rivales, persecución policial o contrarreloj) y ambiente, y se corre con drift, nitro y tráfico por una isla caribeña con malecón, ciudad y montaña. Se juega con teclado, control o pantalla táctil. Racing game, street racing, juego de carros."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;1,700;1,800&display=swap"
+    />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <canvas id="c" aria-label="Vista 3D del juego"></canvas>
+
+    <div id="menu">
+      <header>
+        <h1>Salitre</h1>
+        <p>Carreras de costa, de la bahía a la loma</p>
+      </header>
+      <div id="pick">
+        <div id="carrow">
+          <button id="prev" aria-label="Carro anterior">‹</button>
+          <div id="carname"></div>
+          <button id="next" aria-label="Carro siguiente">›</button>
+        </div>
+        <div id="stats"></div>
+        <div class="row" id="cols"></div>
+        <div class="row seg" id="modes"></div>
+        <div class="row seg" id="difs"></div>
+        <div class="row seg" id="ambs"></div>
+        <p id="hint"></p>
+        <button class="go" id="go" disabled>Cargando la isla…</button>
+        <button id="see" class="alt2">Ver jugar a Claude</button>
+      </div>
+      <div id="gar" hidden>
+        <header>
+          <h2>Garaje</h2>
+          <span id="gmon"></span>
+        </header>
+        <div class="row seg" id="gtabs">
+          <button data-t="pot">Potencia</button>
+          <button data-t="est">Estilo</button>
+        </div>
+        <div id="gbox"></div>
+        <button class="go" id="gbuy" hidden></button>
+        <button class="go" id="gok">Listo</button>
+      </div>
+      <div id="keys">
+        <b>WASD o flechas</b>
+        manejar
+        <br />
+        <b>Espacio</b>
+        freno de mano, para derrapar
+        <br />
+        <b>Shift</b>
+        nitro
+        <br />
+        <b>C</b>
+        cámara,
+        <b>R</b>
+        volver a la vía
+        <br />
+        <b>M</b>
+        música,
+        <b>P</b>
+        pausa,
+        <b>T</b>
+        que maneje Claude
+        <br />
+        <b>V</b>
+        cámara de choques,
+        <b>C</b>
+        para saltarla
+      </div>
+    </div>
+
+    <div id="hud" hidden>
+      <div id="tl">
+        <div id="pos"></div>
+        <div id="lap"></div>
+        <div id="gaps"></div>
+      </div>
+      <div id="heat" hidden>
+        <span id="heatt"></span>
+        <i><b id="heatb"></b></i>
+      </div>
+      <div id="tr">
+        <div id="time"></div>
+        <div id="best"></div>
+        <canvas id="map" width="300" height="240"></canvas>
+      </div>
+      <div id="gauge">
+        <svg viewBox="0 0 210 180" aria-hidden="true">
+          <g fill="none" stroke-linecap="butt" transform="rotate(135 105 100)">
+            <circle
+              cx="105"
+              cy="100"
+              r="82"
+              stroke="#10282f"
+              stroke-opacity=".6"
+              stroke-width="12"
+              stroke-dasharray="386 600"
+            />
+            <circle
+              id="arc"
+              cx="105"
+              cy="100"
+              r="82"
+              stroke="#fff6ea"
+              stroke-width="12"
+              stroke-dasharray="0 600"
+            />
+            <circle
+              cx="105"
+              cy="100"
+              r="67"
+              stroke="#10282f"
+              stroke-opacity=".6"
+              stroke-width="8"
+              stroke-dasharray="316 600"
+            />
+            <circle
+              id="narc"
+              cx="105"
+              cy="100"
+              r="67"
+              stroke="#2fd6c3"
+              stroke-width="8"
+              stroke-dasharray="0 600"
+            />
+          </g>
+          <text
+            id="kmh"
+            x="105"
+            y="116"
+            text-anchor="middle"
+            fill="#fff6ea"
+            font-size="58"
+            font-weight="800"
+            font-style="italic"
+          >
+            0
+          </text>
+          <text x="105" y="136" text-anchor="middle" fill="#fff6ea" font-size="16">km/h</text>
+          <text
+            id="gear"
+            x="105"
+            y="168"
+            text-anchor="middle"
+            fill="#ffd08a"
+            font-size="28"
+            font-weight="700"
+          >
+            1
+          </text>
+        </svg>
+      </div>
+      <div id="sub" hidden></div>
+      <button id="skip">Saltar repetición</button>
+      <div id="msg" role="status"></div>
+      <div id="pop"></div>
+      <div id="touch" hidden>
+        <button data-k="L" style="left: 18px; bottom: 28px" aria-label="Izquierda">Izq</button>
+        <button data-k="R" style="left: 108px; bottom: 28px" aria-label="Derecha">Der</button>
+        <button data-k="B" style="right: 108px; bottom: 28px">Freno</button>
+        <button data-k="H" style="right: 18px; bottom: 28px">Drift</button>
+        <button data-k="N" style="right: 18px; bottom: 118px; border-color: #2fd6c3">Nitro</button>
+      </div>
+      <div id="pbtn">
+        <button id="botb">Que maneje Claude</button>
+        <button id="pb2">Pausa</button>
+      </div>
+      <div id="bott" hidden>Claude al volante</div>
+    </div>
+
+    <div id="panel" hidden>
+      <div>
+        <h2 id="pt"></h2>
+        <table><tbody id="pb"></tbody></table>
+        <button class="go" id="p1"></button>
+        <button class="alt" id="p2">Volver al menú</button>
+      </div>
+    </div>
+
+    <div id="flash"></div>
+    <div id="story" hidden>
+      <div>
+        <h2>La lista de Nena</h2>
+        <p>
+          Tu abuela Nena ganó la Vuelta del Faro en el 71. Ahora el comandante Rosario le quitó el carro y
+          quiere cerrar su taller. En esta isla las deudas se cobran manejando.
+        </p>
+        <div id="chs"></div>
+        <button class="alt2" id="sback">Volver al menú</button>
+      </div>
+    </div>
+    <div id="cine" hidden>
+      <div id="cb">
+        <div id="cp"></div>
+        <div>
+          <div id="cn"></div>
+          <div id="ct" role="status"></div>
+        </div>
+        <div id="ck"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+    <script type="module">
+      // si el juego no arrancó (sin WebGL 2, por ejemplo), se avisa en el botón
+      if (!window.SALITRE) document.getElementById('go').textContent = 'Este navegador no pudo abrir el 3D';
+    </script>
+  </body>
+</html>

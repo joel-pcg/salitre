@@ -1,0 +1,26 @@
+{
+  "name": "salitre",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Juego original de carreras callejeras en 3D para el navegador, hecho con Three.js",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "playwright test",
+    "format": "prettier --write \"src/**/*.{js,css}\" \"tests/**/*.js\" index.html",
+    "format:check": "prettier --check \"src/**/*.{js,css}\" \"tests/**/*.js\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.5"
+  }
+}
